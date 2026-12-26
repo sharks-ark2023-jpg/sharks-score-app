@@ -320,3 +320,60 @@ test('BAND簡易・詳細出力は選択済み試合の会場・形式・PKを�
     assert.match(one, /① vs B FC/);
     assert.equal(generateBandText([], 'U10', '2026-12-26', 'simple'), '（この日の試合記録がありません）');
 });
+
+test('未認証の試合・編集ロック・設定・マスタ・AI分析の書込APIは401を返す', async () => {
+    const noWrite = () => { throw new Error('未認証リクエストが外部処理に到達した'); };
+    const mockedLoad = loader({
+        'next-auth': { getServerSession: async () => null },
+        '@/lib/auth': { authOptions: {} },
+        '@/lib/sheets': { upsertMatch: noWrite, updateLiveMatchByCursor: noWrite, deleteMatch: noWrite, updateMatchLock: noWrite, getMatches: noWrite, updateGlobalSettings: noWrite, updateCommonMaster: noWrite, getGoogleSheet: noWrite },
+        '@/lib/spreadsheet-config': { getGradeSpreadsheetId: noWrite, getCommonSpreadsheetId: noWrite },
+        '@/lib/settings-cache': { getCachedSettingsBundle: noWrite, invalidateSettingsBundle: noWrite },
+        '@/lib/match-save-token': { verifyMatchSaveToken: noWrite, createMatchSaveToken: noWrite },
+        '@google/generative-ai': { GoogleGenerativeAI: noWrite },
+    }, { env: {} });
+    for (const [file, methods] of [
+        ['matches', ['POST', 'DELETE']],
+        ['matches/lock', ['POST']],
+        ['settings', ['POST']],
+        ['masters', ['POST', 'DELETE']],
+        ['matches/analyze', ['POST']],
+    ]) {
+        const route = mockedLoad(`src/app/api/${file}/route.ts`);
+        for (const method of methods) {
+            const result = await route[method]({ json: noWrite, url: 'https://example.invalid/api' });
+            assert.equal(result.status, 401, `${method} ${file}`);
+        }
+    }
+});
+
+test('編集ロックは他の担当者を拒否し取得と解除を保持する（モック）', async () => {
+    const writes = [];
+    let existing = { matchId: 'test', editingBy: 'other@example.invalid', editingExpires: '2099-01-01T00:00:00Z' };
+    const route = loader({
+        'next-auth': { getServerSession: async () => ({ user: { email: 'test@example.invalid' } }) },
+        '@/lib/auth': { authOptions: {} },
+        '@/lib/sheets': { getMatches: async () => [existing], updateMatchLock: async (...args) => { writes.push(args); } },
+        '@/lib/spreadsheet-config': { getGradeSpreadsheetId: () => 'test-sheet' },
+    })('src/app/api/matches/lock/route.ts');
+    const request = action => ({ json: async () => ({ grade: 'U12', matchId: 'test', action }) });
+    assert.equal((await route.POST(request('acquire'))).status, 423);
+    assert.equal(writes.length, 0);
+    existing = { ...existing, editingExpires: '2000-01-01T00:00:00Z' };
+    assert.equal((await route.POST(request('acquire'))).status, 200);
+    assert.equal(writes[0][3], 'test@example.invalid');
+    assert.equal((await route.POST(request('release'))).status, 200);
+    assert.deepEqual(writes[1].slice(3), [null, null]);
+});
+
+test('ライブ入力のLIVE表示と前後半内訳の初期表示を保持する', () => {
+    const renderLoad = loader({
+        'next/navigation': { useRouter: () => ({}) },
+        swr: { __esModule: true, default: () => ({ data: { settings: {}, masters: [] } }) },
+    });
+    const Form = renderLoad('src/components/MatchForm.tsx').default;
+    const html = renderToStaticMarkup(React.createElement(Form, { initialMatch: { ...twoHalves, matchPhase: '2H', isLive: true }, gradeId: 'U12' }));
+    assert.match(html, />LIVE<\/span>/);
+    assert.match(html, /<details[^>]* open=""/);
+    assert.match(html, /前後半・得点者の内訳/);
+});

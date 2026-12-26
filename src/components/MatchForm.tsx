@@ -11,6 +11,8 @@ import ScorerBreakdown from './ScorerBreakdown';
 import { todayInJapan } from '@/lib/date';
 import { calculateResult, computeGoalData, computeRemoveGoalData, computeScoreData, getUnassignedScorers, parseScorers, setHalfScorers, canRemoveScorer, formatScorers, setUnassignedScorers, setTotalScorers } from '@/lib/goal-records';
 
+function currentTimeMs() { return Date.now(); }
+
 const fetcher = (url: string) => fetch(url).then(res => res.json());
 
 type SaveResult = {
@@ -332,7 +334,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     liveSavePendingRef.current = { ...pendingData, lastUpdated };
                     persistDraft(liveSavePendingRef.current, true);
                 }
-                lastLiveSaveAtRef.current = Date.now();
+                lastLiveSaveAtRef.current = currentTimeMs();
             }
         } finally {
             liveSaveInFlightRef.current = false;
@@ -347,7 +349,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
         const minimumIntervalRemaining = Math.max(
             0,
-            3_000 - (Date.now() - lastLiveSaveAtRef.current)
+            3_000 - (currentTimeMs() - lastLiveSaveAtRef.current)
         );
         const delay = Math.max(1_500, minimumIntervalRemaining);
         liveSaveTimerRef.current = setTimeout(() => {
@@ -451,7 +453,11 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     };
 
     const handleDelete = async () => {
-        if (draftRef.current || !initialMatch?.matchId || !confirm('この試合記録を削除してもよろしいですか？')) return;
+        if (draftRef.current) {
+            setError('未保存の記録があるため削除できません。保存状態を確認してください。');
+            return;
+        }
+        if (!initialMatch?.matchId || !confirm('この試合記録を削除してもよろしいですか？')) return;
         setSaving(true);
         try {
             const res = await fetch(`/api/matches?grade=${gradeId}&matchId=${initialMatch.matchId}`, {
@@ -546,6 +552,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     });
 
     const isLiveMode = formData.matchPhase !== 'pre-game';
+    const deleteBlocked = saving || ['pending', 'saving', 'failed', 'conflict'].includes(saveStatus);
     const canEditScore = formData.matchPhase !== 'halftime' && saveStatus !== 'conflict';
     const canAddScorer = canEditScore;
     const canUndoGoal = formData.matchPhase === 'pre-game' || formData.matchPhase === '1H' || formData.matchPhase === '2H';
@@ -757,7 +764,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                             <div className="overflow-hidden rounded-2xl bg-sharks-navy text-white shadow-sm">
                                 <div className="flex items-center justify-between gap-2 px-4 pt-3 text-sm font-bold">
                                     <span className="flex items-center gap-3">
-                                        {formData.isLive && <span className="h-2.5 w-2.5 rounded-full bg-red-400" aria-hidden="true" />}
+                                        {formData.isLive && <span className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs text-white"><span className="h-2 w-2 rounded-full bg-white" aria-hidden="true" />LIVE</span>}
                                         {formData.matchPhase === '1H' && (formData.matchFormat === 'one_game' ? '試合中' : '前半')}
                                         {formData.matchPhase === 'halftime' && 'ハーフタイム'}
                                         {formData.matchPhase === '2H' && '後半'}
@@ -860,7 +867,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                             </div>
                         )}
 
-                        <details className="rounded-xl border border-slate-200 bg-white px-3 py-2" open={formData.matchPhase === 'full-time' ? true : undefined}>
+                        <details className="rounded-xl border border-slate-200 bg-white px-3 py-2" open>
                             <summary className="min-h-10 cursor-pointer py-2 text-sm font-bold text-slate-700">{formData.matchFormat === 'halves' ? '前後半・得点者の内訳' : '得点者の内訳'}</summary>
                             <ScorerBreakdown match={formData} />
                         </details>
@@ -1314,18 +1321,22 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
             {
                 initialMatch && (
-                    <div className="pt-4 border-t border-gray-100 flex justify-center">
+                    <div className="pt-4 border-t border-gray-100 flex flex-col items-center gap-2">
                         <button
                             type="button"
                             onClick={handleDelete}
-                            disabled={saving}
-                            className="text-xs font-bold text-red-500 hover:text-red-700 transition-colors flex items-center gap-1 p-3"
+                            disabled={deleteBlocked}
+                            aria-describedby={deleteBlocked ? "delete-blocked-reason" : undefined}
+                            className="min-h-11 text-sm font-bold text-red-700 hover:text-red-900 transition-colors flex items-center gap-1 p-3 disabled:opacity-50"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
                             この試合記録を削除する
                         </button>
+                        {deleteBlocked && <p id="delete-blocked-reason" className="text-sm text-amber-800 text-center">
+                            未保存の記録があるため削除できません。{saveStatus === 'conflict' ? '管理者と記録を照合してください。' : '保存完了後に操作してください。'}
+                        </p>}
                     </div>
                 )
             }

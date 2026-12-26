@@ -19,6 +19,7 @@ export function harness(_ref, initialMatch, options = {}) {
     const fakeReact = { useState(init) { const i = cursor++; if (!(i in state))
             state[i] = typeof init === 'function' ? init() : init; return [state[i], v => state[i] = typeof v === 'function' ? v(state[i]) : v]; }, useRef(init) { const i = refCursor++; if (!refValues[i])
             refValues[i] = { current: init }; return refValues[i]; }, useEffect(fn, deps) { if (deps?.length === 1 && typeof deps[0] === 'object') effects.push(fn);
+        if (options.mountEffect && deps?.length === 0 && !restored) { restored = true; effects.push(fn); }
         if (options.storage && deps?.length === 1 && typeof deps[0] === 'string' && !restored) { restored = true; effects.push(fn); } } };
     const empty = () => null;
     const stubs = { 'react': fakeReact, 'next/navigation': { useRouter: () => ({ push() { }, refresh() { }, back() { } }), useParams: () => ({ gradeId: 'U12' }) }, 'swr': { __esModule: true, default: (url) => options.swr ? options.swr(url) : ({ data: { settings: { teamName: 'TEST' }, masters: [{ masterType: 'player', name: 'A', grade: 'U12' }, { masterType: 'player', name: 'B', grade: 'U12' }] } }) }, 'uuid': { v4: () => `new-${Math.random()}` } };
@@ -29,6 +30,7 @@ export function harness(_ref, initialMatch, options = {}) {
         const m = { exports: {} };
         cache.set(file, m);
         const source = fs.readFileSync(path.join(root, file), 'utf8');
+        if (file.endsWith('.json')) { m.exports = JSON.parse(source); return m.exports; }
         const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
         const req = id => { if (stubs[id])
             return stubs[id]; if (id.endsWith('Autocomplete') || id.endsWith('Modal') || id.endsWith('ScorerBreakdown'))
@@ -37,9 +39,9 @@ export function harness(_ref, initialMatch, options = {}) {
             f = [f, f + '.ts', f + '.tsx'].find(f => fs.existsSync(path.join(root, f)));
             return load(f);
         } return realRequire(id); };
-        const fetch = async (url, request) => { calls.push({ url, ...request, body: request.body ? JSON.parse(request.body) : undefined }); if (options.fetch) return options.fetch(url, request, calls); return { ok: true, status: 200, json: async () => ({ lastUpdated: 'save-' + calls.length, saveToken: 'mock-token' }) }; };
+        const fetch = async (url, request = {}) => { calls.push({ url, ...request, body: request.body ? JSON.parse(request.body) : undefined }); if (options.fetch) return options.fetch(url, request, calls); return { ok: true, status: 200, json: async () => ({ lastUpdated: 'save-' + calls.length, saveToken: 'mock-token' }) }; };
         const setTimeout = (fn, delay) => { const id = nextTimer++; timers.set(id, { fn, delay }); return id; };
-        new Function('require', 'module', 'exports', 'fetch', 'setTimeout', 'clearTimeout', 'confirm', 'window', js)(req, m, m.exports, fetch, setTimeout, id => timers.delete(id), () => { confirms++; return true; }, { scrollTo() {}, localStorage: options.storage, confirm: () => true, setTimeout, clearTimeout: id => timers.delete(id) });
+        new Function('require', 'module', 'exports', 'fetch', 'setTimeout', 'clearTimeout', 'confirm', 'window', 'navigator', 'document', 'localStorage', js)(req, m, m.exports, fetch, setTimeout, id => timers.delete(id), () => { confirms++; return true; }, { scrollTo() {}, localStorage: options.storage, confirm: () => true, setTimeout, clearTimeout: id => timers.delete(id) }, options.navigator, options.document, options.storage);
         return m.exports;
     }
     const Component = load(options.file || 'src/components/MatchForm.tsx').default;
@@ -59,6 +61,6 @@ export function harness(_ref, initialMatch, options = {}) {
         render();
     } }
     render();
-    async function restore() { const entry = [...timers].find(([, v]) => v.delay === 0); if (entry) { timers.delete(entry[0]); await entry[1].fn(); render(); } }
+    async function restore() { const entry = [...timers].find(([, v]) => v.delay === 0); if (entry) { timers.delete(entry[0]); await entry[1].fn(); for (let i = 0; i < 8; i++) await Promise.resolve(); render(); } }
     return { restore, get tree() { return tree; }, get data() { return state[0]; }, get calls() { return calls; }, get confirms() { return confirms; }, render, button, buttons, auto, click, openModal, flush, async submit() { const form = collect(tree, n => n.type === 'form')[0]; await form.props.onSubmit({ preventDefault() { } }); render(); }, changeInput(name, value, type = 'number') { const el = collect(tree, n => n.props?.name === name)[0]; assert.ok(el, 'input ' + name); el.props.onChange({ target: { name, value, type } }); render(); }, collect };
 }

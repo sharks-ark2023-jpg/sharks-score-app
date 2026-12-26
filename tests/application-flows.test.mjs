@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { harness, collect, text } from './helpers/recording-harness.mjs';
+
+const match = { matchId: 'known', matchDate: '2026-12-20', matchType: 'friendly', matchFormat: 'halves', ourScore: 2, opponentScore: 1, result: 'win', opponentName: '相手FC', venueName: '会場X', mvp: '選手A', memo: '確認メモ', scorers: '選手A(2)', isLive: false };
+
+function mockStorage() {
+    const entries = new Map();
+    return { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) };
+}
+
+test('ホームで学年選択・お気に入り・記録と閲覧へのリンクを保持する', async () => {
+    const storage = mockStorage();
+    const options = {
+        file: 'src/components/GradeSelector.tsx', mountEffect: true, storage,
+        fetch: async url => {
+            assert.equal(url, '/api/grades');
+            return { ok: true, json: async () => [{ name: 'U10' }, { name: 'U12' }] };
+        },
+        swr: () => ({ data: { matches: [] } }),
+    };
+    const h = harness(null, undefined, options);
+    await h.restore();
+    const link = collect(h.tree, node => node.props?.href === '/grade/U10')[0];
+    assert.ok(link);
+    link.props.onClick();
+    h.render();
+    assert.match(text(h.tree), /よく使う学年/);
+    assert.ok(collect(h.tree, node => node.props?.href === '/grade/U10/match/new').length);
+    const favorite = collect(h.tree, node => node.type === 'button' && node.props['aria-label'] === 'U12のお気に入り')[0];
+    favorite.props.onClick();
+    h.render();
+    const reopened = harness(null, undefined, options);
+    await reopened.restore();
+    assert.ok(collect(reopened.tree, node => node.props?.href === '/grade/U12/match/new').length);
+    assert.ok(reopened.button('★ お気に入り'));
+});
+
+test('選手管理の登録・背番号更新・削除が同じ学年のAPIへ届く', async () => {
+    let refreshed = 0;
+    const h = harness(null, undefined, {
+        file: 'src/app/grade/[gradeId]/players/page.tsx',
+        swr: url => ({ data: url.includes('/api/masters') ? [{ name: '選手A', number: '7', masterType: 'player', grade: 'U12' }] : { matches: [match] }, mutate: () => refreshed++ }),
+        fetch: async () => ({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({}) }),
+    });
+    const fields = collect(h.tree, node => node.type === 'input');
+    fields[0].props.onChange({ target: { value: '選手A' } });
+    fields[1].props.onChange({ target: { value: '12' } });
+    h.render();
+    await h.submit();
+    assert.deepEqual(h.calls[0].body, { name: '選手A', number: '12', type: 'player', grade: 'U12' });
+    assert.match(text(h.tree), /登録しました/);
+    const deleteButton = collect(h.tree, node => node.type === 'button' && typeof node.props.onClick === 'function')[0];
+    await deleteButton.props.onClick();
+    h.render();
+    assert.equal(h.calls.at(-1).method, 'DELETE');
+    assert.match(h.calls.at(-1).url, /type=player&grade=U12/);
+    assert.equal(refreshed, 2);
+});
+
+test('設定の読込と編集・保存、および会場マスタ削除を維持する', async () => {
+    const h = harness(null, undefined, {
+        file: 'src/app/settings/page.tsx',
+        swr: () => ({ data: { settings: { teamName: '旧名', teamColor: '#00693E' }, masters: [{ name: '会場X', masterType: 'venue' }] }, mutate() {} }),
+    });
+    const nameInput = collect(h.tree, node => node.type === 'input' && node.props.value === '旧名')[0];
+    assert.ok(nameInput);
+    nameInput.props.onChange({ target: { value: '新名称' } });
+    h.render();
+    await h.submit();
+    assert.equal(h.calls[0].body.teamName, '新名称');
+    const section = collect(h.tree, node => node.props?.type === 'venue' && typeof node.props?.onDelete === 'function')[0];
+    await section.props.onDelete('会場X', 'venue');
+    h.render();
+    assert.equal(h.calls.at(-1).method, 'DELETE');
+    assert.match(h.calls.at(-1).url, /type=venue/);
+});
+
+test('試合詳細は基本情報とPK・MVP・メモ、ログイン時の編集リンクを保持する', async () => {
+    const props = { match: { ...match, pkInfo: { isPk: true, ourPkScore: 4, opponentPkScore: 3 } }, gradeId: 'U12', isLoggedIn: true };
+    const h = harness(null, undefined, { file: 'src/components/MatchDetailClient.tsx', props });
+    assert.ok(collect(h.tree, node => node.props?.href === '/grade/U12/match/known').length);
+    await h.click('基本情報');
+    assert.match(text(h.tree), /会場X/);
+    assert.match(text(h.tree), /MVP: 選手A/);
+    assert.match(text(h.tree), /確認メモ/);
+    assert.match(text(h.tree), /PK 4 - 3/);
+    await h.click('試合記録');
+    assert.ok(collect(h.tree, node => node.props?.match?.matchId === 'known').length);
+    const guest = harness(null, undefined, { file: 'src/components/MatchDetailClient.tsx', props: { ...props, isLoggedIn: false } });
+    assert.equal(collect(guest.tree, node => node.props?.href === '/grade/U12/match/known').length, 0);
+});
+
+test('AI試合分析の実行・再分析とエラー表示はモック通信で維持する', async () => {
+    const h = harness(null, undefined, {
+        file: 'src/components/MatchAnalysis.tsx',
+        props: { match, gradeId: 'U12' },
+        fetch: async (_url, _request, calls) => calls.length === 1
+            ? { ok: true, json: async () => ({ analysis: 'テスト分析' }) }
+            : { ok: false, json: async () => ({ error: '分析エラー' }) },
+    });
+    await h.click('AI で試合を分析');
+    assert.deepEqual(h.calls[0].body, { grade: 'U12', matchId: 'known' });
+    assert.match(text(h.tree), /テスト分析/);
+    await h.click('再分析する');
+    assert.match(text(h.tree), /分析エラー/);
+    await h.click('閉じる');
+    assert.ok(h.button('AI で試合を分析'));
+});
+
+test('成績画面は公式戦・練習試合別の得点ランキングを切り替えられる', async () => {
+    const h = harness(null, undefined, {
+        file: 'src/app/grade/[gradeId]/stats/page.tsx',
+        swr: () => ({ data: { matches: [
+            { ...match, scorers: '練習選手(2)' },
+            { ...match, matchId: 'official', matchType: 'tournament', scorers: '公式選手' },
+            { ...match, matchId: 'live', isLive: true, scorers: 'ライブ選手(10)' },
+        ] } }),
+    });
+    assert.match(text(h.tree), /練習選手/);
+    assert.match(text(h.tree), /公式選手/);
+    // 現行仕様では得点ランキングにライブ試合を含む。戦績集計とは別。
+    assert.match(text(h.tree), /ライブ選手/);
+    await h.click('公式');
+    assert.match(text(h.tree), /公式選手/);
+    assert.doesNotMatch(text(h.tree), /練習選手/);
+    await h.click('フレンドリー');
+    assert.match(text(h.tree), /練習選手/);
+    assert.doesNotMatch(text(h.tree), /公式選手/);
+});

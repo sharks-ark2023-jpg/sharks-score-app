@@ -47,6 +47,8 @@ private_key.txt
 !tsconfig.json
 !metadata.json
 !next.config.ts
+!vercel.json
+!tests/required-tests.json
 .npm-cache
 
 # local files not for git

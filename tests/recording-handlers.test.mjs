@@ -139,3 +139,43 @@ test('ライブ画面の得点操作はチーム別に識別され、スコア�
     assert.equal(h.data.ourScore, 3);
     assert.equal(h.data.opponentScore, 3);
 });
+
+test('前後半制の開始から終了まで進行ボタンで記録できる', async () => {
+    const h = harness(null, { ...baseline, matchPhase: 'pre-game' });
+    await h.click('前半開始');
+    await h.click('A');
+    await h.flush();
+    await h.click('前半終了');
+    assert.equal(h.data.matchPhase, 'halftime');
+    await h.click('後半開始');
+    await h.click('B');
+    await h.flush();
+    await h.click('試合終了');
+    assert.equal(h.data.matchPhase, 'full-time');
+    assert.equal(h.data.ourScore, 2);
+    assert.equal(h.data.scorers1H, 'A');
+    assert.equal(h.data.scorers2H, 'B');
+    assert.equal(h.calls.at(-1).body.match.isLive, false);
+});
+
+test('1本制の開始から終了まで進行ボタンで記録できる', async () => {
+    const h = harness(null, { ...baseline, matchFormat: 'one_game', matchPhase: 'pre-game' });
+    await h.click('試合開始');
+    await h.click('A');
+    await h.flush();
+    await h.click('試合終了');
+    assert.equal(h.data.ourScore, 1);
+    assert.equal(h.data.matchPhase, 'full-time');
+});
+
+test('未保存時の削除制限は理由を表示し保存後は削除を再び操作できる', async () => {
+    const h = harness(null, { ...baseline });
+    await h.click('A');
+    assert.equal(h.button('この試合記録を削除する').props.disabled, true);
+    assert.match(text(h.tree), /未保存の記録があるため削除できません/);
+    assert.equal(h.calls.filter(call => call.method === 'DELETE').length, 0);
+    await h.flush();
+    assert.equal(h.button('この試合記録を削除する').props.disabled, false);
+    await h.click('この試合記録を削除する');
+    assert.equal(h.calls.at(-1).method, 'DELETE');
+});

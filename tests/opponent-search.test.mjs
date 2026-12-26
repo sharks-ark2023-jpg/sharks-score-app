@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { harness, collect, text } from './helpers/recording-harness.mjs';
 
-const today = new Date().toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const matches = [
     { matchId: 'recent', matchDate: today, opponentName: 'Blue Eagles', ourScore: 2, opponentScore: 1, result: 'win', matchType: 'friendly', isLive: false },
     { matchId: 'old', matchDate: '2020-01-02', opponentName: 'ＢＬＵＥ　ＥＡＧＬＥＳ', ourScore: 0, opponentScore: 1, result: 'loss', matchType: 'tournament', isLive: false },
@@ -76,4 +76,42 @@ test('検索欄は初期状態で隠れ、アイコンで開き、閉じると�
     h.render();
     assert.equal(collect(h.tree, node => node.type === 'input').length, 0);
     assert.deepEqual(changes, ['']);
+});
+
+test('BANDに試合がない日も自由入力した文章を実際のコピーハンドラーでコピーできる', async () => {
+    const copied = [];
+    const h = harness(null, undefined, {
+        file: 'src/app/grade/[gradeId]/page.tsx',
+        swr: () => ({ data: { matches: [] }, isLoading: false }),
+        navigator: { clipboard: { writeText: async value => copied.push(value) } },
+    });
+    await h.click('BAND書き出し');
+    const textArea = collect(h.tree, node => node.type === 'textarea')[0];
+    textArea.props.onChange({ target: { value: '自由入力の報告文' } });
+    h.render();
+    assert.equal(h.button('文章をコピー').props.disabled, false);
+    await h.click('文章をコピー');
+    assert.deepEqual(copied, ['自由入力の報告文']);
+    assert.ok(h.button('コピーしました'));
+});
+
+test('BAND選択解除→詳細版→手動編集→クリップボード書込失敗表示', async () => {
+    const copied = [];
+    const h = harness(null, undefined, {
+        file: 'src/app/grade/[gradeId]/page.tsx',
+        swr,
+        navigator: { clipboard: { writeText: async value => { copied.push(value); throw new Error('failed'); } } },
+        document: { createElement: () => ({ style: {}, select() {}, remove() {} }), body: { appendChild() {} }, execCommand: () => false },
+    });
+    await h.click('BAND書き出し');
+    await h.click('詳細版');
+    assert.match(collect(h.tree, node => node.type === 'textarea')[0].props.value, /vs Blue Eagles/);
+    await h.click('すべて解除');
+    assert.match(text(h.tree), /0\/1件/);
+    collect(h.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: '手動報告' } });
+    h.render();
+    await h.click('文章をコピー');
+    assert.deepEqual(copied, ['手動報告']);
+    assert.match(text(h.tree), /コピーできませんでした/);
+    assert.equal(h.buttons('コピーしました').length, 0);
 });

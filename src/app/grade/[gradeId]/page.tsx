@@ -300,13 +300,13 @@ export default function GradeDashboard() {
                         </div>
                     </fieldset>
                     <label className="block text-sm font-bold">
-                        プレビュー（編集できます）
+                        プレビュー・自由入力（編集できます）
                         <textarea value={bandText} onChange={event => { setBandText(event.target.value); setCopied(false); setCopyError(false); }}
                             className="mt-2 w-full min-h-48 h-60 rounded-xl border border-slate-300 bg-slate-50 p-3 text-base leading-relaxed font-normal" />
                     </label>
-                    <p className="text-xs text-slate-600">日付・試合選択・書式を変更すると文章が再生成されます。</p>
+                    <p className="text-xs text-slate-600">試合が未選択でも自由入力した文章をコピーできます。日付・試合選択・書式を変更すると文章が再生成されます。</p>
                     {copyError && <p role="alert" className="text-sm text-red-700">コピーできませんでした。文章を長押ししてコピーしてください。</p>}
-                    <button type="button" onClick={handleCopy} disabled={!selectedMatches.length || !bandText.trim()}
+                    <button type="button" onClick={handleCopy} disabled={!bandText.trim()}
                         className="min-h-12 w-full rounded-xl bg-sharks-green px-4 py-3 text-base font-bold text-white disabled:opacity-50">
                         {copied ? '✓ コピーしました' : '文章をコピー'}
                     </button>

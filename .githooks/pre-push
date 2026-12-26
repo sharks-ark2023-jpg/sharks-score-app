@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+# Require the local regression gate for every push. For main compare the
+# target's previous commit when it already has an inventory.
+baseline=
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = "refs/heads/main" ] && [ "$remote_sha" != "0000000000000000000000000000000000000000" ]; then
+        baseline="$remote_sha"
+    fi
+done
+
+# The GitHub check also compares the PR's base independently.
+REGRESSION_BASE_SHA="$baseline" npm run verify

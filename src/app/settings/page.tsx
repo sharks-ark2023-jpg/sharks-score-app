@@ -2,7 +2,7 @@
 
 import { APP_VERSION } from '@/lib/version';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import Image from 'next/image';
@@ -30,15 +30,15 @@ export default function SettingsPage() {
     const router = useRouter();
     const { data, mutate } = useSWR<SettingsResponse>('/api/settings?grade=U12', fetcher);
 
-    const [formData, setFormData] = useState<Partial<GlobalSettings>>({});
+    const [loadedSettings, setLoadedSettings] = useState(data?.settings);
+    const [formData, setFormData] = useState<Partial<GlobalSettings>>(data?.settings ?? {});
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
-    useEffect(() => {
-        if (data?.settings) {
-            setFormData(data.settings);
-        }
-    }, [data]);
+    if (data?.settings && data.settings !== loadedSettings) {
+        setLoadedSettings(data.settings);
+        setFormData(data.settings);
+    }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

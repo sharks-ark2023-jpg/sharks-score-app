@@ -44,9 +44,19 @@ sharks-score-app/
 1. 要件確認 → 変更箇所の提案
 2. 承認後に実装
 3. CHANGELOG.md に追記（バージョンアップ）
-4. git commit → git push
+4. git commit → feature branch に push → PR の regression 成功と機能維持を確認 → main にマージ
 
 ### デバッグ
 1. エラーログ・症状を確認
 2. 原因を特定して報告
-3. 承認後に修正 → CHANGELOG → commit → push
+3. 承認後に修正 → CHANGELOG → commit → feature branch に push → PR の regression 成功を確認 → main にマージ
+
+---
+
+## 機能消失防止・本番反映
+
+- 既存機能の正本は [docs/FEATURES.md](docs/FEATURES.md)。改修前に対象機能・影響範囲を確認する。
+- `tests/required-tests.json` の既存回帰テストを承認なしに削除・改名・無効化しない。機能消失につながる変更は事前に説明し承認を得る。
+- 本番反映前に `npm run build` を実行し、必須回帰テスト・Lint・型検査・ビルドが成功することを確認する。
+- GitHub Actions の `regression` 成功を main マージの前提とする。Vercel のビルドでも同じ検査を必須化する。
+- 実機の確認結果・未検証項目を報告し、実データの変更・削除を検証目的で勝手に行わない。
