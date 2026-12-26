@@ -1,6 +1,8 @@
 import type { Match } from '@/types';
 import { normalizeOpponentName } from '@/lib/match-search';
 
+export type OpponentMatchFilter = "all" | Match["matchType"];
+
 export interface OpponentStats {
     key: string;
     name: string;
@@ -23,9 +25,9 @@ export function hasRecordedScore(match: Pick<Match, 'ourScore' | 'opponentScore'
  * 非ライブかつ勝敗記録がある試合を集計する。
  * 表記の全角半角・空白・英字の大小は既存検索と同じ基準で統合し、別名・部分一致は統合しない。
  */
-export function summarizeOpponents(matches: Match[]): OpponentStats[] {
+export function summarizeOpponents(matches: Match[], filter: OpponentMatchFilter = "all"): OpponentStats[] {
     const completed = matches
-        .filter(match => !match.isLive && ['win', 'draw', 'loss'].includes(match.result) && normalizeOpponentName(match.opponentName ?? '').length > 0)
+        .filter(match => (filter === 'all' || match.matchType === filter) && !match.isLive && ['win', 'draw', 'loss'].includes(match.result) && normalizeOpponentName(match.opponentName ?? '').length > 0)
         .sort((a, b) => (b.matchDate || '').localeCompare(a.matchDate || ''));
 
     const groups = new Map<string, OpponentStats>();

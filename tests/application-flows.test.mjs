@@ -147,3 +147,33 @@ test('成績画面の対戦相手別成績は選択変更で表示と直近対�
     assert.ok(collect(view.tree, node => node.props?.href === '/grade/U12/match/b1/view').length);
     assert.equal(collect(view.tree, node => node.props?.href === '/grade/U12/match/a1/view').length, 0);
 });
+
+test('対戦相手別成績は公式戦・TM・全試合を切り替え、0件でも選択相手を保持する', async () => {
+    const records = [
+        { ...match, opponentName: 'A FC', matchId: 'a-tm', matchType: 'friendly', result: 'win', ourScore: 3, opponentScore: 0 },
+        { ...match, opponentName: 'A FC', matchId: 'a-official', matchType: 'tournament', result: 'loss', ourScore: 0, opponentScore: 2 },
+        { ...match, opponentName: 'B FC', matchId: 'b-tm', matchType: 'friendly', result: 'draw', ourScore: 1, opponentScore: 1 },
+        { ...match, opponentName: 'A FC', matchId: 'live', matchType: 'tournament', isLive: true },
+    ];
+    const h = harness(null, undefined, { file: 'src/components/OpponentStats.tsx', props: { matches: records, gradeId: 'U12' } });
+    assert.match(text(h.tree), /通算 2試合/);
+    await h.click('公式戦');
+    assert.match(text(h.tree), /通算 1試合/);
+    assert.match(text(h.tree), /得点 0.*失点 2/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/a-official/view')).length);
+    assert.equal(collect(h.tree, node => node.props?.href?.endsWith('/a-tm/view')).length, 0);
+    await h.click('TM');
+    assert.match(text(h.tree), /得点 3.*失点 0/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/a-tm/view')).length);
+    const select = collect(h.tree, node => node.type === 'select')[0];
+    select.props.onChange({ target: { value: 'bfc' } });
+    h.render();
+    await h.click('公式戦');
+    assert.match(text(h.tree), /通算 0試合/);
+    assert.match(text(h.tree), /勝率 —/);
+    assert.match(text(h.tree), /選択した試合種別の対戦記録はありません/);
+    assert.equal(collect(h.tree, node => node.type === 'select')[0].props.value, 'bfc');
+    await h.click('全試合');
+    assert.match(text(h.tree), /通算 1試合/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/b-tm/view')).length);
+});
