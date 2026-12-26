@@ -1,5 +1,9 @@
 'use client';
 
+import { completedMatchesOnDate } from '@/lib/band';
+import { todayInJapan } from '@/lib/date';
+import { APP_VERSION } from '@/lib/version';
+
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Match, GlobalSettings } from '@/types';
@@ -117,7 +121,7 @@ export default function GradeDashboard() {
     };
 
     const generateBandText = (date: string): string => {
-        const dayMatches = allMatches.filter(m => m.matchDate === date).slice().reverse();
+        const dayMatches = completedMatchesOnDate(allMatches, date).reverse();
         if (dayMatches.length === 0) return '（この日の試合記録がありません）';
         const first = dayMatches[0];
         const d = new Date(date + 'T00:00:00');
@@ -143,7 +147,7 @@ export default function GradeDashboard() {
     };
 
     const openBandModal = () => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayInJapan();
         setBandDate(today);
         setBandText(generateBandText(today));
         setIsBandModalOpen(true);
@@ -316,7 +320,7 @@ export default function GradeDashboard() {
                         </a>
                     </div>
                 )}
-                <p className="mt-6 text-center text-[10px] text-gray-200 font-black tracking-widest uppercase">SHARKS SCORE APP v1.3</p>
+                <p className="mt-6 text-center text-[10px] text-gray-200 font-black tracking-widest uppercase">SHARKS SCORE APP v{APP_VERSION}</p>
             </footer>
         </main>
     );

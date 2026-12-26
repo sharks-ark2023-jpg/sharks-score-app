@@ -1,5 +1,7 @@
 'use client';
 
+import { APP_VERSION } from '@/lib/version';
+
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
@@ -244,7 +246,7 @@ export default function SettingsPage() {
                 </div>
             </section>
             <div className="mt-8 text-center">
-                <p className="text-[10px] text-gray-300 font-mono tracking-widest uppercase">System Update v1.27 - Sync Active</p>
+                <p className="text-[10px] text-gray-300 font-mono tracking-widest uppercase">System Update v{APP_VERSION} - Sync Active</p>
             </div>
         </main>
     );

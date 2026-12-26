@@ -221,7 +221,7 @@ export type MatchSaveCursor = {
     issuedAt: number;
 };
 
-export async function upsertMatch(spreadsheetId: string, sheetName: string, match: Match, userEmail: string) {
+export async function upsertMatch(spreadsheetId: string, sheetName: string, match: Match, userEmail: string, strictVersion = false) {
     const doc = await getGoogleSheet(spreadsheetId);
     const sheet = doc.sheetsByTitle[sheetName];
 
@@ -232,6 +232,14 @@ export async function upsertMatch(spreadsheetId: string, sheetName: string, matc
 
     const rows = await sheet.getRows();
     const existingRow = rows.find(r => r.get('matchId') === match.matchId);
+
+    if (strictVersion) {
+        const currentVersion = existingRow?.get('lastUpdated') || '';
+        if ((existingRow && (!match.lastUpdated || currentVersion !== match.lastUpdated)) ||
+            (!existingRow && match.lastUpdated)) {
+            throw new Error('CONFLICT');
+        }
+    }
 
     // ヘッダーの確認と追加（不足している列があれば自動で追加）
     const requiredHeaders = [
@@ -398,6 +406,23 @@ export async function updateLiveMatchByCursor(
     });
 
     const auth = createSheetsAuth();
+    // A signed cursor identifies a row, but cannot prove that its contents are still current.
+    const rangeFor = (field: string) => {
+        const index = cursor.headers.indexOf(field);
+        if (index === -1) throw new Error('CONFLICT');
+        return `'${escapedSheetName}'!${columnNumberToLetter(index + 1)}${cursor.rowNumber}`;
+    };
+    const query = new URLSearchParams();
+    query.append('ranges', rangeFor('matchId'));
+    query.append('ranges', rangeFor('lastUpdated'));
+    const current = await auth.request<{ valueRanges?: { values?: string[][] }[] }>({
+        url: `https://sheets.googleapis.com/v4/spreadsheets/${cursor.spreadsheetId}/values:batchGet?${query}`,
+        method: 'GET',
+    });
+    const [id, version] = current.data.valueRanges || [];
+    if (id?.values?.[0]?.[0] !== match.matchId || version?.values?.[0]?.[0] !== match.lastUpdated) {
+        throw new Error('CONFLICT');
+    }
     await auth.request({
         url: `https://sheets.googleapis.com/v4/spreadsheets/${cursor.spreadsheetId}/values:batchUpdate`,
         method: 'POST',

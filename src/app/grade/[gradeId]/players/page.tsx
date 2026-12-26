@@ -1,5 +1,7 @@
 'use client';
 
+import { APP_VERSION } from '@/lib/version';
+
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
@@ -281,7 +283,7 @@ export default function PlayerManagementPage() {
             </section>
 
             <div className="mt-12 text-center">
-                <p className="text-[10px] text-gray-200 font-black tracking-widest uppercase">System Update v1.27 - Player Sync</p>
+                <p className="text-[10px] text-gray-200 font-black tracking-widest uppercase">System Update v{APP_VERSION} - Player Sync</p>
             </div>
         </main>
     );

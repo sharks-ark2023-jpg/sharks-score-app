@@ -51,3 +51,75 @@ test('1本制への切替後の得点者訂正で、矛盾する割当だけを�
     assert.equal(h.data.scorers2H, '');
     assert.equal(h.data.scorers, 'A, B');
 });
+
+test('直前の相手得点だけ取り消す', async () => {
+    const h = harness(null, { ...baseline });
+    await h.click('A');
+    await h.buttons('＋')[1].props.onClick();
+    h.render();
+    await h.click('直前の得点を取り消す');
+    assert.equal(h.data.ourScore, 1);
+    assert.equal(h.data.opponentScore, 0);
+    assert.equal(h.data.scorers, 'A');
+    await h.flush();
+    assert.equal(h.calls.at(-1).body.match.ourScore, 1);
+});
+
+test('通信失敗後の再試行は未保存得点を保持しバージョンを厳密に照合する', async () => {
+    const h = harness(null, { ...baseline, lastUpdated: 'original' }, {
+        fetch: async (_url, _request, calls) => {
+            if (calls.length === 1) throw new Error('offline');
+            return { ok: true, status: 200, json: async () => ({ lastUpdated: 'recovered', saveToken: 'mock-token' }) };
+        },
+    });
+    await h.click('A');
+    await h.flush();
+    assert.equal(h.data.ourScore, 1);
+    await h.click('再試行');
+    assert.equal(h.calls.at(-1).body.strictVersion, true);
+    assert.equal(h.calls.at(-1).body.match.lastUpdated, 'original');
+    assert.equal(h.calls.at(-1).body.match.ourScore, 1);
+    assert.equal(h.data.lastUpdated, 'recovered');
+});
+
+test('復旧時に競合すれば再送せず得点を保持する', async () => {
+    const h = harness(null, { ...baseline, lastUpdated: 'original' }, {
+        fetch: async (_url, _request, calls) => {
+            if (calls.length === 1) throw new Error('offline');
+            return { ok: false, status: 409 };
+        },
+    });
+    await h.click('A');
+    await h.flush();
+    await h.click('再試行');
+    assert.equal(h.data.ourScore, 1);
+    assert.equal(h.buttons('再試行').length, 0);
+    assert.equal(h.calls.length, 2);
+    await h.click('B');
+    assert.equal(h.data.ourScore, 1);
+});
+
+test('ライブ画面の学年表示が選択学年に従う', () => {
+    const h = harness(null, { ...baseline }, { props: { gradeId: 'U10' } });
+    assert.ok(text(h.tree).includes('U10'));
+});
+
+test('未保存の得点を端末に保持して再表示時に復元する', async () => {
+    const records = new Map();
+    const storage = {
+        getItem: key => records.get(key) ?? null,
+        setItem: (key, value) => records.set(key, value),
+        removeItem: key => records.delete(key),
+    };
+    const initial = { ...baseline, lastUpdated: 'original' };
+    const first = harness(null, initial, { storage });
+    await first.restore();
+    await first.click('A');
+    assert.equal(JSON.parse([...records.values()][0]).data.ourScore, 1);
+    const reopened = harness(null, initial, { storage });
+    await reopened.restore();
+    assert.equal(reopened.data.ourScore, 1);
+    await reopened.click('再試行');
+    assert.equal(reopened.calls.at(-1).body.strictVersion, true);
+    assert.equal(records.size, 0);
+});

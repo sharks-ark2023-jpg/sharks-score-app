@@ -118,11 +118,18 @@ test('Sheets通常保存→再読込、直接更新→再読込で内訳が残�
         addRow: async data => { rowData = data; return row; } };
     class Doc { sheetsByTitle = { U12_Matches: sheet }; async loadInfo() {} }
     class JWT {
-        async request({ data }) {
-            for (const cell of data.data) {
-                const letters = cell.range.match(/!([A-Z]+)2$/)[1];
+        async request({ data, url, method }) {
+            const field = range => {
+                const letters = range.match(/!([A-Z]+)2$/)[1];
                 const column = [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-                rowData[sheet.headerValues[column]] = cell.values[0][0];
+                return sheet.headerValues[column];
+            };
+            if (method === 'GET') {
+                return { data: { valueRanges: new URL(url).searchParams.getAll('ranges')
+                    .map(range => ({ values: [[rowData[field(range)]]] })) } };
+            }
+            for (const cell of data.data) {
+                rowData[field(cell.range)] = cell.values[0][0];
             }
         }
     }
@@ -141,6 +148,11 @@ test('Sheets通常保存→再読込、直接更新→再読込で内訳が残�
     await sheets.upsertMatch('test-sheet', 'U12_Matches', removed, 'test@example.invalid');
     [saved] = await sheets.getMatches('test-sheet', 'U12_Matches');
     assert.equal(saved.scorers2H, 'A, B');
+    rowData.lastUpdated = 'other-editor';
+    await assert.rejects(sheets.updateLiveMatchByCursor(result.cursor, updated, 'test@example.invalid'), /CONFLICT/);
+    await assert.rejects(sheets.upsertMatch('test-sheet', 'U12_Matches', updated, 'test@example.invalid', true), /CONFLICT/);
+    await assert.rejects(sheets.upsertMatch('test-sheet', 'U12_Matches', { ...updated, lastUpdated: undefined }, 'test@example.invalid', true), /CONFLICT/);
+    assert.equal(rowData.lastUpdated, 'other-editor');
 });
 
 test('スコアの−だけでは既知の得点者を取り残さず、未記録得点だけ減らせる', () => {
@@ -265,4 +277,21 @@ test('記録済みの前後半スコアは合計と矛盾しても上書きし�
     assert.deepEqual(resolveHalfScores(1, 2, undefined), [2, undefined]);
     assert.deepEqual(resolveHalfScores(undefined, 1, undefined), [1, undefined]);
     assert.deepEqual(resolveHalfScores(3, undefined, 1), [2, 1]);
+});
+
+test('試合とBANDの初期日付を日本時間の午前0時で切り替える', () => {
+    const { todayInJapan } = load('src/lib/date.ts');
+    assert.equal(todayInJapan(new Date('2026-12-26T08:30:00+09:00')), '2026-12-26');
+    assert.equal(todayInJapan(new Date('2026-12-26T23:59:59+09:00')), '2026-12-26');
+    assert.equal(todayInJapan(new Date('2026-12-27T00:00:00+09:00')), '2026-12-27');
+});
+
+test('BANDには指定日付の非ライブ試合だけが含まれる', () => {
+    const { completedMatchesOnDate } = load('src/lib/band.ts');
+    const records = [
+        { matchId: 'finished', matchDate: '2026-12-26', isLive: false },
+        { matchId: 'live', matchDate: '2026-12-26', isLive: true },
+        { matchId: 'other', matchDate: '2026-12-25', isLive: false },
+    ];
+    assert.deepEqual(completedMatchesOnDate(records, '2026-12-26').map(match => match.matchId), ['finished']);
 });

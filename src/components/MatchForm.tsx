@@ -8,6 +8,7 @@ import useSWR from 'swr';
 import Autocomplete from './Autocomplete';
 import Modal from './Modal';
 import ScorerBreakdown from './ScorerBreakdown';
+import { todayInJapan } from '@/lib/date';
 import { calculateResult, computeGoalData, computeRemoveGoalData, computeScoreData, getUnassignedScorers, parseScorers, setHalfScorers, canRemoveScorer, formatScorers, setUnassignedScorers, setTotalScorers } from '@/lib/goal-records';
 
 const fetcher = (url: string) => fetch(url).then(res => res.json());
@@ -32,7 +33,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     const [formData, setFormData] = useState<Partial<Match>>(
         initialMatch || {
             matchId: uuidv4(),
-            matchDate: new Date().toISOString().split('T')[0],
+            matchDate: todayInJapan(),
             matchType: 'friendly',
             matchFormat: 'halves',
             opponentName: '',
@@ -53,9 +54,13 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     const [lastGoalSnapshot, setLastGoalSnapshot] = useState<Partial<Match> | null>(null);
     const [scorerToRemove, setScorerToRemove] = useState<string | null>(null);
     const [pendingCorrection, setPendingCorrection] = useState<PendingCorrection | null>(null);
-    const [savedToast, setSavedToast] = useState(false);
+    const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'failed' | 'conflict'>('idle');
+    const [draftStorageFailed, setDraftStorageFailed] = useState(false);
+    const retryRequiredRef = useRef(false);
+    const conflictRef = useRef(false);
+    const draftKey = `sharks:pending-match:${gradeId}:${initialMatch?.matchId || 'new'}`;
+    const draftRef = useRef<{ data: Partial<Match>; stayOnPage: boolean } | null>(null);
     const lockTimerRef = useRef<NodeJS.Timeout | null>(null);
-    const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
     const liveSavePendingRef = useRef<Partial<Match> | null>(null);
     const liveSaveInFlightRef = useRef(false);
     const liveSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -80,7 +85,6 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     useEffect(() => {
         return () => {
             if (liveSaveTimerRef.current) clearTimeout(liveSaveTimerRef.current);
-            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         };
     }, []);
 
@@ -130,6 +134,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     }, [gradeId, initialMatch]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+        setLastGoalSnapshot(null);
         const { name, value, type } = e.target;
         let newValue: string | number | boolean = value;
 
@@ -160,7 +165,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
     const handleQuickScorer = (playerName: string) => {
         const currentData = formDataRef.current;
-        if (currentData.matchPhase === 'halftime') return;
+        if (conflictRef.current || currentData.matchPhase === 'halftime') return;
         if (currentData.matchPhase === 'full-time' || (currentData.matchPhase === 'pre-game' && currentData.matchFormat === 'halves')) {
             const correction: PendingCorrection = { kind: 'goal', playerName };
             if (currentData.matchFormat === 'halves') {
@@ -180,14 +185,24 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     const handleUndoGoal = async () => {
         if (!lastGoalSnapshot) return;
         const currentData = formDataRef.current;
-        const snapshot = { ...lastGoalSnapshot, lastUpdated: currentData.lastUpdated };
+        const snapshot = {
+            ...currentData,
+            ourScore: lastGoalSnapshot.ourScore,
+            opponentScore: lastGoalSnapshot.opponentScore,
+            ourScore1H: lastGoalSnapshot.ourScore1H,
+            ourScore2H: lastGoalSnapshot.ourScore2H,
+            opponentScore1H: lastGoalSnapshot.opponentScore1H,
+            opponentScore2H: lastGoalSnapshot.opponentScore2H,
+            scorers: lastGoalSnapshot.scorers,
+            scorers1H: lastGoalSnapshot.scorers1H,
+            scorers2H: lastGoalSnapshot.scorers2H,
+            result: lastGoalSnapshot.result,
+        };
         formDataRef.current = snapshot;
         setFormData(snapshot);
         setLastGoalSnapshot(null);
         if (currentData.matchPhase !== 'pre-game') {
             scheduleLiveSave(snapshot);
-        } else {
-            await doSave(snapshot, true);
         }
     };
 
@@ -206,7 +221,9 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
     const doSave = async (dataToSave: Partial<Match>, stayOnPage: boolean = false): Promise<SaveResult | null> => {
         setSaving(true);
+        setSaveStatus('saving');
         setError(null);
+        persistDraft(liveSavePendingRef.current ?? dataToSave, stayOnPage);
         try {
             const res = await fetch('/api/matches', {
                 method: 'POST',
@@ -215,12 +232,16 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     grade: gradeId,
                     match: dataToSave,
                     syncMasters: !stayOnPage,
-                    saveToken: stayOnPage ? saveTokenRef.current : undefined,
+                    saveToken: stayOnPage && !retryRequiredRef.current ? saveTokenRef.current : undefined,
+                    strictVersion: retryRequiredRef.current,
                 }),
             });
 
             if (res.status === 409) {
-                setError('他のユーザーが更新しました。再読み込みして確認してください。');
+                conflictRef.current = true;
+                retryRequiredRef.current = true;
+                setSaveStatus('conflict');
+                setError('サーバーの記録が更新されています。未保存の記録を保管しました。管理者と照合してください。');
                 return null;
             } else if (!res.ok) {
                 const data = await res.json();
@@ -231,11 +252,11 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     throw new Error('保存結果が不正です');
                 }
                 saveTokenRef.current = data.saveToken;
-                // Show save toast when auto-saving (stayOnPage = true)
-                if (stayOnPage) {
-                    setSavedToast(true);
-                    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-                    toastTimerRef.current = setTimeout(() => setSavedToast(false), 2000);
+                retryRequiredRef.current = false;
+                conflictRef.current = false;
+                if (!liveSavePendingRef.current) {
+                    clearDraft();
+                    setSaveStatus('saved');
                 }
 
                 if (!stayOnPage) {
@@ -245,6 +266,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         setFormData(prev => ({
                             ...prev,
                             matchId: uuidv4(),
+                            lastUpdated: undefined,
                             ourScore: 0,
                             ourScore1H: 0,
                             ourScore2H: 0,
@@ -276,6 +298,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                 };
             }
         } catch (err: unknown) {
+            retryRequiredRef.current = true;
+            setSaveStatus('failed');
             setError(err instanceof Error ? err.message : '保存に失敗しました');
             return null;
         } finally {
@@ -285,7 +309,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
     const enqueueLiveSave = async (data: Partial<Match>) => {
         liveSavePendingRef.current = data;
-        if (liveSaveInFlightRef.current) return;
+        persistDraft(data, true);
+        if (liveSaveInFlightRef.current || conflictRef.current) return;
 
         liveSaveInFlightRef.current = true;
         try {
@@ -294,7 +319,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                 liveSavePendingRef.current = null;
                 const saveResult = await doSave(nextData, true);
                 if (!saveResult) {
-                    liveSavePendingRef.current = null;
+                    liveSavePendingRef.current ??= nextData;
+                    persistDraft(liveSavePendingRef.current, true);
                     break;
                 }
 
@@ -304,6 +330,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                 const pendingData = liveSavePendingRef.current as Partial<Match> | null;
                 if (pendingData) {
                     liveSavePendingRef.current = { ...pendingData, lastUpdated };
+                    persistDraft(liveSavePendingRef.current, true);
                 }
                 lastLiveSaveAtRef.current = Date.now();
             }
@@ -314,6 +341,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
     const scheduleLiveSave = (data: Partial<Match>) => {
         liveSavePendingRef.current = data;
+        persistDraft(data, true);
+        if (!conflictRef.current) setSaveStatus('pending');
         if (liveSaveTimerRef.current) clearTimeout(liveSaveTimerRef.current);
 
         const minimumIntervalRemaining = Math.max(
@@ -339,7 +368,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
     const incrementScore = (side: 'our' | 'opponent', amount: number) => {
         const currentData = formDataRef.current;
-        if (currentData.matchPhase === 'halftime') return;
+        if (conflictRef.current || currentData.matchPhase === 'halftime') return;
         if (currentData.matchPhase === 'full-time' || (currentData.matchPhase === 'pre-game' && currentData.matchFormat === 'halves')) {
             const correction: PendingCorrection = { kind: 'score', side, amount };
             if (currentData.matchFormat === 'halves') {
@@ -355,6 +384,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
             return;
         }
         setError(null);
+        setLastGoalSnapshot(amount > 0 ? currentData : null);
         formDataRef.current = updated;
         setFormData(updated);
         if (currentData.matchPhase !== 'pre-game') scheduleLiveSave(updated);
@@ -378,6 +408,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     };
 
     const handlePhaseChange = (matchPhase: Match['matchPhase'], isLive: boolean = true) => {
+        if (conflictRef.current) return;
         const updated = { ...formDataRef.current, matchPhase, isLive };
         formDataRef.current = updated;
         setFormData(updated);
@@ -388,15 +419,19 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     const handleSubmit = async (e: React.FormEvent, stayOnPage: boolean = false) => {
         if (e) e.preventDefault();
         // Fix: 試合中フェーズのまま保存しようとした場合に確認
+        if (liveSaveInFlightRef.current || conflictRef.current) return;
         const phase = formData.matchPhase;
         if (!formData.isLive && phase !== 'full-time' && phase !== 'pre-game') {
             if (!confirm('試合がまだ終了していません。このまま保存しますか？（試合履歴に表示されます）')) return;
         }
+        if (liveSaveTimerRef.current) clearTimeout(liveSaveTimerRef.current);
+        liveSavePendingRef.current = null;
         await doSave(formData, stayOnPage);
     };
 
     // Fix: 試合終了ボタンで状態更新＋即時保存
     const handleEndMatch = async () => {
+        if (liveSaveInFlightRef.current || conflictRef.current) return;
         const finalData = { ...formDataRef.current, matchPhase: 'full-time' as const, isLive: false };
         formDataRef.current = finalData;
         setFormData(finalData);
@@ -416,7 +451,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     };
 
     const handleDelete = async () => {
-        if (!initialMatch?.matchId || !confirm('この試合記録を削除してもよろしいですか？')) return;
+        if (draftRef.current || !initialMatch?.matchId || !confirm('この試合記録を削除してもよろしいですか？')) return;
         setSaving(true);
         try {
             const res = await fetch(`/api/matches?grade=${gradeId}&matchId=${initialMatch.matchId}`, {
@@ -431,6 +466,84 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
             setSaving(false);
         }
     };
+
+    function persistDraft(data: Partial<Match>, stayOnPage: boolean) {
+        const draft = { data, stayOnPage };
+        draftRef.current = draft;
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(draftKey, JSON.stringify(draft));
+        } catch {
+            setDraftStorageFailed(true);
+        }
+    }
+
+    function clearDraft() {
+        draftRef.current = null;
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) window.localStorage.removeItem(draftKey);
+        } catch {
+            setDraftStorageFailed(true);
+        }
+    }
+
+    async function retryDraft() {
+        const draft = draftRef.current;
+        if (!draft || liveSaveInFlightRef.current || conflictRef.current || saving) return;
+        retryRequiredRef.current = true;
+        if (draft.stayOnPage) {
+            await flushLiveSave(draft.data);
+            if (draft.data.matchPhase === 'full-time' && !draftRef.current) setShowAdvanced(true);
+        } else {
+            await doSave(formDataRef.current, false);
+        }
+    }
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            try {
+                const raw = window.localStorage.getItem(draftKey);
+                if (!raw) return;
+                const draft = JSON.parse(raw) as { data: Partial<Match>; stayOnPage: boolean };
+                if (!draft.data?.matchId || (initialMatch && draft.data.matchId !== initialMatch.matchId)) return;
+                if (!window.confirm('この端末に未保存の試合記録があります。復元しますか？')) return;
+                draftRef.current = draft;
+                retryRequiredRef.current = true;
+                formDataRef.current = draft.data;
+                setFormData(draft.data);
+                setSaveStatus('failed');
+            } catch {
+                setDraftStorageFailed(true);
+            }
+        }, 0);
+        return () => window.clearTimeout(timer);
+    // The draft belongs to this route and is restored once on entry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draftKey]);
+
+    useEffect(() => {
+        const online = () => { if (retryRequiredRef.current && !conflictRef.current) void retryDraft(); };
+        const beforeUnload = (event: BeforeUnloadEvent) => {
+            if (!draftRef.current) return;
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        const linkClick = (event: MouseEvent) => {
+            if (!draftRef.current || !(event.target instanceof Element)) return;
+            const link = event.target.closest('a[href]');
+            if (link && !window.confirm('未保存の記録があります。画面を移動しますか？')) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        };
+        document.addEventListener('click', linkClick, true);
+        window.addEventListener('online', online);
+        window.addEventListener('beforeunload', beforeUnload);
+        return () => {
+            document.removeEventListener('click', linkClick, true);
+            window.removeEventListener('online', online);
+            window.removeEventListener('beforeunload', beforeUnload);
+        };
+    });
 
     const isLiveMode = formData.matchPhase !== 'pre-game';
     const canEditScore = formData.matchPhase !== 'halftime';
@@ -472,6 +585,18 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
             </div>
             )}
 
+            {(isLiveMode || saveStatus !== 'idle') && (
+                <div role="status" className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">
+                    {saveStatus === 'idle' && '記録を入力できます'}
+                    {saveStatus === 'pending' && '🟠 未保存の変更あり'}
+                    {saveStatus === 'saving' && '保存中…'}
+                    {saveStatus === 'saved' && (formData.matchPhase === 'full-time' ? '🟢 保存完了（追記は記録を確定）' : '🟢 保存済み')}
+                    {saveStatus === 'failed' && '🔴 保存失敗・未保存の変更あり'}
+                    {saveStatus === 'conflict' && '🔴 更新競合・未保存の変更あり'}
+                    {saveStatus === 'failed' && <button type="button" onClick={retryDraft} className="ml-3 underline">再試行</button>}
+                    {draftStorageFailed && <p className="text-red-700">端末への一時保存ができません。画面を閉じないでください。</p>}
+                </div>
+            )}
             {error && (
                 <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100">
                     {error}
@@ -691,8 +816,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         {/* スコア大表示 (カンプ②) */}
                         <div className="flex items-center justify-between px-6 py-5 bg-white rounded-2xl border border-slate-100 shadow-sm">
                             <div className="text-left w-1/3">
-                                <span className="text-[10px] font-black text-slate-400 block tracking-wider uppercase leading-none">SHARKS</span>
-                                <span className="text-[13px] font-black text-slate-800 leading-tight">U12</span>
+                                <span className="text-[10px] font-black text-slate-400 block tracking-wider uppercase leading-none">{teamName}</span>
+                                <span className="text-[13px] font-black text-slate-800 leading-tight">{gradeId}</span>
                             </div>
                             <div className="flex items-center justify-center gap-3 w-1/3">
                                 <span className="font-bebas font-black text-5xl text-slate-950 leading-none">{formData.ourScore}</span>
@@ -846,7 +971,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                     <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">前半 (1st Half)</p>
                                     <div className="grid grid-cols-2 gap-2">
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">SHARKS</span>
+                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">{teamName}</span>
                                             <input
                                                 type="number"
                                                 name="ourScore1H"
@@ -871,7 +996,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                     <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">後半 (2nd Half)</p>
                                     <div className="grid grid-cols-2 gap-2">
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">SHARKS</span>
+                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">{teamName}</span>
                                             <input
                                                 type="number"
                                                 name="ourScore2H"
@@ -1256,15 +1381,6 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     </div>
                 )
             }
-            {/* Save Toast Notification */}
-            {savedToast && (
-                <div className="fixed bottom-24 right-6 bg-green-600 text-white px-4 py-3 rounded-2xl shadow-lg shadow-green-200 text-sm font-bold flex items-center gap-2 animate-pulse">
-                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z" />
-                    </svg>
-                    保存済み ✓
-                </div>
-            )}
         </form >
     );
 }

@@ -51,11 +51,13 @@ export async function POST(req: NextRequest) {
         match,
         syncMasters = true,
         saveToken,
+        strictVersion = false,
     }: {
         grade: string;
         match: Match;
         syncMasters?: boolean;
         saveToken?: string;
+        strictVersion?: boolean;
     } = await req.json();
 
     if (!grade || !match) {
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
         const sheetName = `${grade}_Matches`;
         const verifiedCursor = saveToken ? verifyMatchSaveToken(saveToken) : null;
         const canUseDirectUpdate =
-            !syncMasters &&
+            !strictVersion && !syncMasters &&
             verifiedCursor?.spreadsheetId === spreadsheetId &&
             verifiedCursor.sheetName === sheetName &&
             verifiedCursor.matchId === match.matchId &&
@@ -79,7 +81,7 @@ export async function POST(req: NextRequest) {
 
         const saveResult = canUseDirectUpdate
             ? await updateLiveMatchByCursor(verifiedCursor, match, session.user.email)
-            : await upsertMatch(spreadsheetId, sheetName, match, session.user.email);
+            : await upsertMatch(spreadsheetId, sheetName, match, session.user.email, strictVersion);
         invalidateCache(`matches:${grade}`);
 
         // マスターデータへの同期（非同期で実行）
