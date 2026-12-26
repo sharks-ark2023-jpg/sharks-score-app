@@ -128,3 +128,22 @@ test('成績画面は公式戦・練習試合別の得点ランキングを切�
     assert.match(text(h.tree), /練習選手/);
     assert.doesNotMatch(text(h.tree), /公式選手/);
 });
+
+test('成績画面の対戦相手別成績は選択変更で表示と直近対戦リンクを更新する', async () => {
+    const records = [
+        { ...match, opponentName: 'A FC', matchId: 'a1', result: 'win' },
+        { ...match, opponentName: 'A FC', matchId: 'a2', result: 'draw', ourScore: 1, opponentScore: 1 },
+        { ...match, opponentName: 'B FC', matchId: 'b1', result: 'loss', ourScore: 0, opponentScore: 2 },
+    ];
+    const parent = harness(null, undefined, { file: 'src/app/grade/[gradeId]/stats/page.tsx', swr: () => ({ data: { matches: records } }) });
+    const props = collect(parent.tree, node => node.props?.matches === records && node.props?.gradeId === 'U12')[0]?.props;
+    assert.ok(props);
+    const view = harness(null, undefined, { file: 'src/components/OpponentStats.tsx', props });
+    assert.match(text(view.tree), /通算 2試合/);
+    const select = collect(view.tree, node => node.type === 'select' && node.props['aria-label'] === '通算成績の対戦相手')[0];
+    select.props.onChange({ target: { value: 'bfc' } });
+    view.render();
+    assert.match(text(view.tree), /通算 1試合/);
+    assert.ok(collect(view.tree, node => node.props?.href === '/grade/U12/match/b1/view').length);
+    assert.equal(collect(view.tree, node => node.props?.href === '/grade/U12/match/a1/view').length, 0);
+});

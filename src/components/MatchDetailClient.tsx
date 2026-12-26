@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Match } from '@/types';
 import ScorerBreakdown from '@/components/ScorerBreakdown';
 import MatchAnalysis from '@/components/MatchAnalysis';
+import MatchUpdatedAt from '@/components/MatchUpdatedAt';
 
 interface Props {
   match: Match;
@@ -145,6 +146,9 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
           </div>
           <div className="mt-4">
             <ScorerBreakdown match={match} />
+          </div>
+          <div className="mt-3 text-center">
+            <MatchUpdatedAt value={match.lastUpdated} />
           </div>
         </div>
 

@@ -2,6 +2,7 @@
 
 import { Match } from '@/types';
 import Link from 'next/link';
+import MatchUpdatedAt from '@/components/MatchUpdatedAt';
 
 interface MatchListProps {
     matches: Match[];
@@ -104,6 +105,9 @@ export default function MatchList({ matches, gradeId, teamName = '自チーム' 
                         {match.scorers && (
                             <span className="text-xs font-bold text-slate-600 truncate max-w-[200px]">⚽ {match.scorers}</span>
                         )}
+                    </div>
+                    <div className="mt-2">
+                        <MatchUpdatedAt value={match.lastUpdated} />
                     </div>
                 </Link>
             ))}

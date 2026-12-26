@@ -377,3 +377,55 @@ test('ライブ入力のLIVE表示と前後半内訳の初期表示を保持す�
     assert.match(html, /<details[^>]* open=""/);
     assert.match(html, /前後半・得点者の内訳/);
 });
+
+test('最終更新時刻は保存済みの時刻を日本時間へ変換し未記録や時差不明を推測しない', () => {
+    const { formatMatchUpdatedAt } = load('src/lib/date.ts');
+    assert.equal(formatMatchUpdatedAt('2026-12-26T15:00:01.000Z'), '2026/12/27 00:00:01');
+    assert.equal(formatMatchUpdatedAt('2026-12-26T13:01:02+09:00'), '2026/12/26 13:01:02');
+    assert.equal(formatMatchUpdatedAt('2026-12-26 12:00:00'), null);
+    assert.equal(formatMatchUpdatedAt(''), null);
+    assert.equal(formatMatchUpdatedAt(undefined), null);
+    assert.equal(formatMatchUpdatedAt('not-a-date'), null);
+});
+
+test('ライブ一覧と試合詳細に実データの最終更新時刻を表示する', () => {
+    const renderLoad = loader({
+        '@/components/MatchAnalysis': { __esModule: true, default: () => null },
+        'next/link': { __esModule: true, default: ({ children }) => React.createElement('a', null, children) },
+    });
+    const List = renderLoad('src/components/MatchList.tsx').default;
+    const Detail = renderLoad('src/components/MatchDetailClient.tsx').default;
+    const match = { ...twoHalves, matchDate: '2026-12-26', matchPhase: '2H', opponentName: 'TEST', result: 'win', isLive: true, lastUpdated: '2026-12-26T15:00:01.000Z' };
+    for (const [Component, props] of [[List, { matches: [match], gradeId: 'U12' }], [Detail, { match, gradeId: 'U12', isLoggedIn: false }]]) {
+        const html = renderToStaticMarkup(React.createElement(Component, props));
+        assert.match(html, /最終更新.*2026\/12\/27 00:00:01/);
+        assert.match(html, /dateTime="2026-12-26T15:00:01.000Z"/i);
+    }
+    const unknown = renderToStaticMarkup(React.createElement(Detail, { match: { ...match, lastUpdated: undefined, isLive: false }, gradeId: 'U12', isLoggedIn: false }));
+    assert.match(unknown, /最終更新 不明/);
+});
+
+test('対戦相手別成績は表記差だけを統合し非ライブの勝敗・得失点・直近5試合を集計する', () => {
+    const { summarizeOpponents } = load('src/lib/opponent-stats.ts');
+    const fixture = [
+        { matchId: 'older', matchDate: '2025-01-01', opponentName: 'Blue FC', result: 'win', ourScore: 2, opponentScore: 0 },
+        { matchId: 'new', matchDate: '2026-12-26', opponentName: 'ＢＬＵＥ　ＦＣ', result: 'draw', ourScore: 1, opponentScore: 1, pkInfo: { isPk: true, ourPkScore: 4, opponentPkScore: 3 } },
+        { matchId: 'second', matchDate: '2026-12-25', opponentName: 'blue fc', result: 'loss', ourScore: 0, opponentScore: 3 },
+        { matchId: 'live', matchDate: '2026-12-27', opponentName: 'Blue FC', result: 'win', ourScore: 10, opponentScore: 0, isLive: true },
+        { matchId: 'other', matchDate: '2026-12-26', opponentName: 'Blue FC Jr', result: 'win', ourScore: 5, opponentScore: 1 },
+        { matchId: 'blank', matchDate: '2026-12-26', opponentName: '　', result: 'win', ourScore: 1, opponentScore: 0 },
+        { matchId: 'unknown', matchDate: '2026-12-24', opponentName: 'blue fc', result: 'win', ourScore: NaN, opponentScore: 3 },
+        { matchId: 'early1', matchDate: '2024-02-01', opponentName: 'blue fc', result: 'win', ourScore: 1, opponentScore: 0 },
+        { matchId: 'early2', matchDate: '2024-01-01', opponentName: 'blue fc', result: 'win', ourScore: 1, opponentScore: 0 },
+        { matchId: 'not-finished', matchDate: '2026-12-23', opponentName: 'blue fc', result: '', ourScore: 10, opponentScore: 0 },
+    ];
+    const before = fixture.map(match => match.matchId);
+    const groups = summarizeOpponents(fixture);
+    assert.equal(groups.length, 2);
+    const blue = groups.find(group => group.key === 'bluefc');
+    assert.equal(blue.name, 'ＢＬＵＥ　ＦＣ');
+    assert.deepEqual([blue.total, blue.win, blue.draw, blue.loss, blue.scored, blue.conceded, blue.scoreCount, blue.winRate], [6, 4, 1, 1, 5, 4, 5, 67]);
+    assert.deepEqual(blue.recent.map(match => match.matchId), ['new', 'second', 'unknown', 'older', 'early1']);
+    assert.deepEqual(fixture.map(match => match.matchId), before);
+    assert.deepEqual(summarizeOpponents([]), []);
+});
