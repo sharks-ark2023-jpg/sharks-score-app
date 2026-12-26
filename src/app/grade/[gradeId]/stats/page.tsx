@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
 import Link from 'next/link';
+import OpponentStats from '@/components/OpponentStats';
 import { Match } from '@/types';
 import { calcTopScorers, filterRankingMatches, RankingFilter } from '@/lib/scoring';
 
@@ -279,6 +280,8 @@ export default function StatsPage() {
                         </>
                     )}
                 </section>
+
+                <OpponentStats matches={allMatches} gradeId={gradeId} />
 
                 {/* セクション3: トップスコアラー */}
                 <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">

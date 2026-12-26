@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
 import type { GradeConfig, Match } from '@/types';
+import MatchUpdatedAt from '@/components/MatchUpdatedAt';
 
 const PREFERENCE_KEY = 'sharks:home-grades';
 type Preference = { favorite?: string; last?: string };
@@ -37,6 +38,9 @@ function LivePreview({ grade }: { grade: string }) {
                     <span className="text-sm font-bold">{grade}</span>
                     <strong className="font-bebas text-4xl tabular-nums">{match.ourScore} − {match.opponentScore}</strong>
                     <span className="text-sm font-bold [overflow-wrap:anywhere]">{match.opponentName}</span>
+                    <div className="col-span-3">
+                        <MatchUpdatedAt value={match.lastUpdated} />
+                    </div>
                 </Link>
             ))}
         </section>
