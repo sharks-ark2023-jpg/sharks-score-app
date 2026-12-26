@@ -4,6 +4,7 @@ export interface GlobalSettings {
   teamColor: string;
   gradesConfig?: string; // e.g. "U12:ID1,U11:ID2"
   commonSpreadsheetId?: string;
+  opponentAliases?: string; // 集計専用の別名設定（1行1グループ）
   lastUpdated: string;
   lastUpdatedBy: string;
 }

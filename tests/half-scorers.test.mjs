@@ -429,3 +429,85 @@ test('対戦相手別成績は表記差だけを統合し非ライブの勝敗�
     assert.deepEqual(fixture.map(match => match.matchId), before);
     assert.deepEqual(summarizeOpponents([]), []);
 });
+
+test('対戦相手の別名は明示したグループだけを統合し、解除で元の成績に戻る', () => {
+    const { parseOpponentAliases } = load('src/lib/opponent-aliases.ts');
+    const { summarizeOpponents } = load('src/lib/opponent-stats.ts');
+    const records = [
+        { matchId: 'one', matchDate: '2026-12-20', opponentName: 'FC A', result: 'win', matchType: 'friendly', ourScore: 2, opponentScore: 0 },
+        { matchId: 'two', matchDate: '2026-12-21', opponentName: 'Ａクラブ', result: 'draw', matchType: 'tournament', ourScore: 1, opponentScore: 1 },
+        { matchId: 'three', matchDate: '2026-12-22', opponentName: 'Aジュニア', result: 'loss', matchType: 'friendly', ourScore: 0, opponentScore: 1 },
+        { matchId: 'different', matchDate: '2026-12-23', opponentName: 'FC A B', result: 'loss', matchType: 'friendly', ourScore: 0, opponentScore: 3 },
+    ];
+    const original = JSON.stringify(records);
+    const parsed = parseOpponentAliases('FC A = Ａクラブ、Aジュニア\nＦＣ Ａ = Aクラブ');
+    assert.equal(parsed.error, undefined);
+    assert.equal(parsed.groups.length, 1);
+    assert.deepEqual(parsed.groups[0].aliases, ['Ａクラブ', 'Aジュニア']);
+    const groups = summarizeOpponents(records, 'all', parsed.groups);
+    assert.equal(groups.length, 2);
+    const grouped = groups.find(group => group.key === 'fca');
+    assert.equal(grouped.name, 'FC A');
+    assert.deepEqual([grouped.total, grouped.win, grouped.draw, grouped.loss, grouped.scored, grouped.conceded], [3, 1, 1, 1, 3, 2]);
+    assert.equal(summarizeOpponents(records, 'tournament', parsed.groups)[0].total, 1);
+    const friendly = summarizeOpponents(records, 'friendly', parsed.groups).find(group => group.key === 'fca');
+    assert.deepEqual([friendly.total, friendly.win, friendly.loss], [2, 1, 1]);
+    assert.equal(summarizeOpponents(records, 'all', parseOpponentAliases('').groups).length, 4);
+    assert.equal(JSON.stringify(records), original);
+});
+
+test('別名設定の曖昧な重複・循環・不正形式は部分適用せず拒否する', () => {
+    const { parseOpponentAliases } = load('src/lib/opponent-aliases.ts');
+    for (const value of ['A = B\nC = B', 'A = B\nB = A', 'A = B\nB = C', 'A = B\n不正な行']) {
+        const parsed = parseOpponentAliases(value);
+        assert.ok(parsed.error);
+        assert.deepEqual(parsed.groups, []);
+    }
+});
+
+test('共通設定シートの旧ヘッダーを保持し別名設定だけを追加・取得・解除できる（モック）', async () => {
+    const headers = ['teamName', 'teamLogoUrl', 'teamColor', 'gradesConfig', 'commonSpreadsheetId', 'lastUpdated', 'lastUpdatedBy'];
+    let rowData = { teamName: '既存名', teamColor: '#00693E', gradesConfig: 'U12:existing', commonSpreadsheetId: 'existing', lastUpdated: 'old', lastUpdatedBy: 'old' };
+    const row = { toObject: () => ({ ...rowData }), get: key => rowData[key], set: (key, value) => { rowData[key] = value; }, save: async () => {} };
+    const sheet = { headerValues: [...headers], columnCount: 7, rowCount: 10, getRows: async () => [row],
+        loadHeaderRow: async () => {}, resize: async options => { sheet.columnCount = options.columnCount; },
+        setHeaderRow: async values => { sheet.headerValues = values; } };
+    class Doc { sheetsByTitle = { GlobalSettings: sheet }; async loadInfo() {} }
+    class JWT {}
+    const sheets = loader({
+        'google-spreadsheet': { GoogleSpreadsheet: Doc }, 'google-auth-library': { JWT },
+        '@/lib/spreadsheet-config': { getCommonSpreadsheetId: () => 'test-only' },
+    }, { env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: 'test@example.invalid', GOOGLE_PRIVATE_KEY: 'test-placeholder' } })('src/lib/sheets.ts');
+    assert.equal((await sheets.getSettingsBundle()).settings.opponentAliases, undefined);
+    await sheets.updateGlobalSettings({ teamName: '既存名' }, 'test@example.invalid');
+    assert.deepEqual(sheet.headerValues, headers);
+    await sheets.updateGlobalSettings({ opponentAliases: 'A = B' }, 'test@example.invalid');
+    assert.deepEqual(sheet.headerValues, [...headers, 'opponentAliases']);
+    assert.equal((await sheets.getSettingsBundle()).settings.opponentAliases, 'A = B');
+    assert.equal((await sheets.getGlobalSettings()).opponentAliases, 'A = B');
+    await sheets.updateGlobalSettings({ teamColor: '#000000' }, 'test@example.invalid');
+    assert.equal((await sheets.getSettingsBundle()).settings.opponentAliases, 'A = B');
+    assert.equal(rowData.teamName, '既存名');
+    assert.equal(rowData.gradesConfig, 'U12:existing');
+    await sheets.updateGlobalSettings({ opponentAliases: '' }, 'test@example.invalid');
+    assert.equal((await sheets.getGlobalSettings()).opponentAliases, '');
+    assert.equal(rowData.commonSpreadsheetId, 'existing');
+});
+
+test('設定APIは不正な別名を保存せず、妥当な設定と解除のみを受け付ける', async () => {
+    const writes = [];
+    const route = loader({
+        'next-auth': { getServerSession: async () => ({ user: { email: 'test@example.invalid' } }) },
+        '@/lib/auth': { authOptions: {} },
+        '@/lib/sheets': { updateGlobalSettings: async data => writes.push(data) },
+        '@/lib/spreadsheet-config': { getCommonSpreadsheetId: () => 'test-only' },
+        '@/lib/settings-cache': { invalidateSettingsBundle() {} },
+    })('src/app/api/settings/route.ts');
+    for (const value of ['A = B\nC = B', 42, null]) {
+        const response = await route.POST({ json: async () => ({ opponentAliases: value }) });
+        assert.equal(response.status, 400);
+    }
+    assert.equal(writes.length, 0);
+    for (const value of ['A = B', '']) assert.equal((await route.POST({ json: async () => ({ opponentAliases: value }) })).status, 200);
+    assert.deepEqual(writes, [{ opponentAliases: 'A = B' }, { opponentAliases: '' }]);
+});

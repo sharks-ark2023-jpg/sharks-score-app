@@ -1,6 +1,7 @@
 'use client';
 
 import { APP_VERSION } from '@/lib/version';
+import OpponentAliasEditor from '@/components/OpponentAliasEditor';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -46,10 +47,13 @@ export default function SettingsPage() {
         setMessage(null);
 
         try {
+            // 別名は専用保存ボタンだけから送信し、他の設定保存による上書きを防ぐ。
+            const payload = { ...formData };
+            delete payload.opponentAliases;
             const res = await fetch('/api/settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData),
+                body: JSON.stringify(payload),
             });
 
             if (!res.ok) throw new Error('保存に失敗しました');
@@ -224,6 +228,15 @@ export default function SettingsPage() {
                     </button>
                 </div>
             </form>
+            <OpponentAliasEditor
+                value={data?.settings?.opponentAliases ?? ''}
+                opponentNames={(data?.masters ?? []).filter(master => master.masterType === 'opponent').map(master => master.name)}
+                available={!!data}
+                readBack={async () => {
+                    const result = await mutate();
+                    return result?.settings ? result.settings.opponentAliases ?? '' : undefined;
+                }}
+            />
             <section className="mt-12 space-y-6">
                 <header>
                     <h2 className="text-xl font-bold text-gray-900">マスタデータ管理</h2>

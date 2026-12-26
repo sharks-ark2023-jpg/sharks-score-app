@@ -3,16 +3,28 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { Match } from '@/types';
+import { parseOpponentAliases } from '@/lib/opponent-aliases';
+import { normalizeOpponentName } from '@/lib/match-search';
 import { hasRecordedScore, summarizeOpponents, type OpponentMatchFilter } from '@/lib/opponent-stats';
 
 const resultLabels = { win: '勝利', draw: '引分', loss: '敗戦' } as const;
 
-export default function OpponentStats({ matches, gradeId }: { matches: Match[]; gradeId: string }) {
-    const opponents = summarizeOpponents(matches);
+interface Props {
+    matches: Match[];
+    gradeId: string;
+    aliasText?: string;
+    aliasesLoading?: boolean;
+    aliasesUnavailable?: boolean;
+}
+
+export default function OpponentStats({ matches, gradeId, aliasText = '', aliasesLoading, aliasesUnavailable }: Props) {
+    const parsed = parseOpponentAliases(aliasText);
+    const aliases = parsed.groups;
+    const opponents = summarizeOpponents(matches, 'all', aliases);
     const [selectedKey, setSelectedKey] = useState('');
     const [filter, setFilter] = useState<OpponentMatchFilter>('all');
     const opponent = opponents.find(item => item.key === selectedKey) ?? opponents[0];
-    const selected = opponent && (filter === 'all' ? opponent : summarizeOpponents(matches, filter).find(item => item.key === opponent.key) ?? {
+    const selected = opponent && (filter === 'all' ? opponent : summarizeOpponents(matches, filter, aliases).find(item => item.key === opponent.key) ?? {
         ...opponent, total: 0, win: 0, draw: 0, loss: 0, scored: 0, conceded: 0, scoreCount: 0, winRate: 0, recent: [],
     });
 
@@ -22,6 +34,11 @@ export default function OpponentStats({ matches, gradeId }: { matches: Match[]; 
                 <h2 id="opponent-stats-title" className="text-base font-bold text-slate-900">対戦相手別の通算成績</h2>
                 <p className="mt-1 text-xs text-slate-600">記録済みの終了試合・全期間</p>
             </div>
+            <Link href="/settings#opponent-aliases" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-bold text-sharks-green">
+                類似チーム名を設定
+            </Link>
+            {aliasesLoading && <p role="status" className="text-xs text-slate-600">チーム別名を読み込み中です。</p>}
+            {(aliasesUnavailable || parsed.error) && <p role="alert" className="text-sm text-amber-800">別名設定を確認できないため、取得済みの有効な設定のみで集計しています。</p>}
             {!selected ? (
                 <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">集計できる対戦記録がありません。</p>
             ) : (
@@ -33,6 +50,9 @@ export default function OpponentStats({ matches, gradeId }: { matches: Match[]; 
                             {opponents.map(opponent => <option key={opponent.key} value={opponent.key}>{opponent.name}（{opponent.total}試合）</option>)}
                         </select>
                     </label>
+                    {aliases.filter(group => normalizeOpponentName(group.canonical) === selected.key).map(group => (
+                        <p key={group.canonical} className="text-xs text-slate-600">統合している別名：{group.aliases.join('、')}</p>
+                    ))}
                     <div role="group" aria-label="通算成績の試合種別" className="grid grid-cols-3 gap-2">
                         {([['all', '全試合'], ['tournament', '公式戦'], ['friendly', 'TM']] as const).map(([value, label]) => (
                             <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
