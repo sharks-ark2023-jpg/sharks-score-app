@@ -60,7 +60,7 @@ export default function ArchivePage() {
                 : 'bg-slate-400 text-white';
 
     const resultLabel = (result: string | undefined) =>
-        result === 'win' ? 'WIN' : result === 'loss' ? 'LOSE' : 'DRAW';
+        result === 'win' ? '勝利' : result === 'loss' ? '敗戦' : '引分';
 
     return (
         <main className="flex-grow container mx-auto px-4 py-6 max-w-lg">
@@ -74,8 +74,8 @@ export default function ArchivePage() {
                     </svg>
                 </Link>
                 <div>
-                    <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">Archive</h1>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">過去の試合記録</p>
+                    <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">過去の試合</h1>
+                    <p className="text-xs font-black text-slate-600 uppercase tracking-[0.2em]">過去の試合記録</p>
                 </div>
             </header>
 
@@ -97,7 +97,7 @@ export default function ArchivePage() {
 
             {!isLoading && !error && sortedMonths.length === 0 && (
                 <div className="text-center py-20 bg-slate-50 rounded-[3rem] border-2 border-dashed border-slate-100">
-                    <p className="text-slate-300 font-black text-[10px] uppercase tracking-widest">{normalizeOpponentName(opponentQuery) ? '一致する試合がありません' : '過去の試合記録はありません'}</p>
+                    <p className="text-slate-600 font-bold text-xs uppercase tracking-widest">{normalizeOpponentName(opponentQuery) ? '一致する試合がありません' : '過去の試合記録はありません'}</p>
                 </div>
             )}
 
@@ -115,7 +115,7 @@ export default function ArchivePage() {
                                 <h2 className="text-[11px] font-black text-slate-700 uppercase tracking-widest">
                                     {year}年{parseInt(month)}月
                                 </h2>
-                                <div className="flex gap-1.5 text-[9px] font-black">
+                                <div className="flex gap-1.5 text-xs font-black">
                                     <span className="px-2 py-0.5 bg-green-50 text-green-600 rounded-full">{wins}W</span>
                                     <span className="px-2 py-0.5 bg-red-50 text-red-500 rounded-full">{losses}L</span>
                                     <span className="px-2 py-0.5 bg-slate-50 text-slate-400 rounded-full">{draws}D</span>
@@ -128,7 +128,7 @@ export default function ArchivePage() {
                                         href={`/grade/${gradeId}/match/${match.matchId}/view`}
                                         className="flex items-center gap-3 bg-white px-4 py-3 rounded-2xl border border-slate-100 hover:border-slate-200 hover:shadow-sm transition-all active:scale-[0.99]"
                                     >
-                                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest shrink-0 w-12 text-center ${resultStyle(match.result)}`}>
+                                        <span className={`text-xs font-black px-2.5 py-1 rounded-lg uppercase tracking-widest shrink-0 w-12 text-center ${resultStyle(match.result)}`}>
                                             {resultLabel(match.result)}
                                         </span>
                                         <div className="flex items-center gap-1.5 shrink-0">
@@ -139,11 +139,11 @@ export default function ArchivePage() {
                                         <div className="flex-1 min-w-0">
                                             <div className="font-black text-sm text-slate-800 truncate uppercase">{match.opponentName}</div>
                                             {match.scorers && (
-                                                <div className="text-[9px] font-bold text-slate-400 truncate mt-0.5">⚽ {match.scorers}</div>
+                                                <div className="text-xs font-bold text-slate-400 truncate mt-0.5">⚽ {match.scorers}</div>
                                             )}
                                         </div>
                                         <div className="flex flex-col items-end gap-1 shrink-0">
-                                            <span className="text-[9px] font-black text-slate-400">{match.matchDate.slice(5)}</span>
+                                            <span className="text-xs font-black text-slate-400">{match.matchDate.slice(5)}</span>
                                             {match.matchType === 'tournament' && (
                                                 <span className="text-[8px] font-black text-blue-500 bg-blue-50 px-1.5 py-0.5 rounded-full">公式</span>
                                             )}

@@ -31,7 +31,7 @@ export default function ManualPage() {
 
                     <div className="space-y-4 ml-4 border-l-2 border-gray-50 pl-6">
                         <p className="text-sm text-gray-600 leading-relaxed">
-                            学年ダッシュボードは3つのタブで構成されています。
+                            ホームでは前回選んだ学年やお気に入りの学年から、試合の記録と閲覧をすぐに始められます。下部のナビゲーションで入力・試合・成績を切り替えられます。
                         </p>
                         <div className="grid grid-cols-1 gap-3">
                             <div className="bg-gray-50 p-4 rounded-2xl">
@@ -65,7 +65,7 @@ export default function ManualPage() {
                             <p className="text-sm text-gray-600 leading-relaxed">
                                 試合形式（前後半 / 15分マッチなど）、スコア、得点者、PK戦、MVP、会場、メモを入力して保存します。
                                 公式戦の場合は試合種別で「公式戦・大会」を選択してください。
-                                前後半の分からない旧記録の得点者は、Live Recordingをオフにした入力画面の「内訳未記録の得点者」で訂正できます。
+                                前後半の分からない旧記録の得点者は、リアルタイム速報をオフにした入力画面の「内訳未記録の得点者」で訂正できます。
                                 試合形式を切り替えるだけでは前後半の得点者内訳は消えません。1本制に切り替えて得点者を変更した場合は、割り当てが確定できなくなった選手の分を内訳未記録として扱います。
                             </p>
                         </div>
@@ -85,7 +85,7 @@ export default function ManualPage() {
                         試合履歴と「過去の試合を見る」の画面にある「対戦相手で検索」に、チーム名の一部を入力します。
                         試合履歴で検索すると過去の試合も対象になります。全角・半角や英字の大小文字は区別しません。
                         「クリア」で元の一覧に戻ります。公式戦・練習試合の絞り込みも併用できます。
-                        BAND書き出しは検索結果に関係なく、選択した日付の結果を書き出します。
+                        BAND書き出しは対戦相手の検索結果に関係なく、選択した日付の終了試合から、書き出す試合を選べます。
                     </p>
                 </section>
 
@@ -100,7 +100,7 @@ export default function ManualPage() {
 
                     <div className="space-y-6 ml-4 border-l-2 border-gray-50 pl-6">
                         <p className="text-sm text-gray-600 leading-relaxed">
-                            「Live Recording」は初期状態でオンです。試合開始前は対戦相手・会場などを設定し、
+                            「リアルタイム速報」は初期状態でオンです。試合開始前は対戦相手・会場などを設定し、
                             得点と得点者は試合開始後のライブ画面で記録します。
                         </p>
                         <div>
@@ -115,10 +115,10 @@ export default function ManualPage() {
                             <h3 className="font-bold text-gray-800 mb-2">● 得点記録</h3>
                             <p className="mt-2 text-sm text-gray-600 leading-relaxed">
                                 画面に並んだ選手名をタップすると、その選手の得点としてスコアが即時+1され、自動保存されます。
-                                相手チームの得点やスコアの訂正も、＋／−を押した時点で自動保存されます。
+                                選手が分からない得点は「＋ 得点者不明」、相手の得点は「＋ 失点」で記録します。スコアと保存状態は画面上部に表示されます。
                                 前後半制では、得点者を前半・後半別に記録し、試合詳細と記録画面に表示します。
                                 過去の記録で前後半が保存されていない分は「前後半の内訳未記録」と表示します。
-                                Live Recordingをオフにした入力でも、前後半別の得点者欄を利用できます。選手タップや＋／−では反映するハーフを選びます。
+                                リアルタイム速報をオフにした入力でも、前後半別の得点者欄を利用できます。選手タップや＋／−では反映するハーフを選びます。
                             </p>
                         </div>
                         <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
@@ -239,9 +239,9 @@ export default function ManualPage() {
                             <h3 className="font-bold text-gray-800 mb-2">● 使い方</h3>
                             <ul className="space-y-2 text-sm text-gray-600">
                                 <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">①</span>試合履歴タブの右上「BAND書き出し」ボタンをタップ</li>
-                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">②</span>日付を選択すると、その日の試合が自動でフォーマット整形される</li>
-                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">③</span>テキストエリアでコーチ名・審判名・マネ名などを直接書き換える</li>
-                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">④</span>「📋 コピー」ボタンを押してBANDやLINEに貼り付ける</li>
+                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">②</span>日付を選択し、書き出したい終了試合にチェックを入れる</li>
+                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">③</span>簡易版・詳細版を選び、プレビューでコーチ名・審判名・マネ名などを編集する</li>
+                                <li className="flex gap-2"><span className="font-bold text-indigo-600 shrink-0">④</span>「文章をコピー」ボタンを押してBANDやLINEに貼り付ける</li>
                             </ul>
                         </div>
                         <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">

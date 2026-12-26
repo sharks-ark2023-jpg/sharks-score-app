@@ -18,7 +18,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
   const matchId = match.matchId;
 
   const resultLabel =
-    match.result === 'win' ? 'WIN' : match.result === 'loss' ? 'LOSE' : 'DRAW';
+    match.result === 'win' ? '勝利' : match.result === 'loss' ? '敗戦' : '引分';
   const resultStyle =
     match.result === 'win'
       ? 'bg-sharks-green text-white shadow-green-100'
@@ -27,7 +27,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
       : 'bg-slate-400 text-white shadow-slate-100';
 
   const formatLabel =
-    match.matchFormat === 'halves' ? '前後半' : `${match.matchDuration ?? 15}min`;
+    match.matchFormat === 'halves' ? '前後半' : `${match.matchDuration ?? 15}分`;
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -43,7 +43,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
       <header className="bg-sharks-ink text-white px-4 py-4 flex items-center justify-between">
         <Link
           href={`/grade/${gradeId}`}
-          className="p-2 text-white transition-colors"
+          className="min-h-11 min-w-11 grid place-items-center text-white transition-colors"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -56,7 +56,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
           {canShare && (
             <button
               onClick={handleShare}
-              className="p-2 text-white transition-colors"
+              className="min-h-11 min-w-11 grid place-items-center text-white transition-colors"
               aria-label="シェア"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -72,7 +72,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
           {isLoggedIn && (
             <Link
               href={`/grade/${gradeId}/match/${matchId}`}
-              className="text-[10px] font-black text-blue-600 bg-blue-50 px-4 py-2 rounded-xl hover:bg-blue-100 transition-colors uppercase tracking-widest border border-blue-100"
+              className="min-h-11 flex items-center text-sm font-bold text-sharks-blue bg-blue-50 px-3 py-2 rounded-xl hover:bg-blue-100 transition-colors uppercase tracking-widest border border-blue-100"
             >
               編集する
             </Link>
@@ -84,23 +84,23 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
         {/* ヘッダー帯: 日付・形式・バッジ */}
         <div className="px-6 pt-6 pb-4 border-b border-slate-50">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+            <span className="text-xs font-black text-slate-600 uppercase tracking-widest">
               {match.matchDate}
             </span>
             <div className="flex items-center gap-2">
               {match.matchType === 'tournament' && (
-                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100 uppercase tracking-widest">
+                <span className="text-xs font-black text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100 uppercase tracking-widest">
                   {match.tournamentName || '公式戦'}
                 </span>
               )}
-              <span className="text-[9px] font-black text-slate-500 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-100 uppercase tracking-widest">
+              <span className="text-xs font-black text-slate-500 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-100 uppercase tracking-widest">
                 {formatLabel}
               </span>
             </div>
           </div>
           {!match.isLive && (
             <span
-              className={`inline-block text-[11px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest shadow-sm ${resultStyle}`}
+              className={`inline-block text-sm font-black px-4 py-1.5 rounded-full uppercase tracking-widest shadow-sm ${resultStyle}`}
             >
               {resultLabel}
             </span>
@@ -109,9 +109,9 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
 
         {/* スコア */}
         <div className="px-5 py-7">
-          <div className="grid grid-cols-3 items-center">
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center">
             <div className="text-center">
-              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+              <span className="text-xs font-black text-slate-600 uppercase tracking-widest block mb-2">
                 SHARKS
               </span>
               <div className="font-heading font-black text-sm text-slate-700 leading-tight">
@@ -119,23 +119,23 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
               </div>
             </div>
             <div className="flex flex-col items-center">
-              <div className="flex items-center gap-3">
-                <span className="font-bebas font-black text-7xl text-slate-900 leading-none">
+              <div className="flex items-center gap-2">
+                <span className="font-bebas font-black text-6xl text-slate-900 leading-none">
                   {match.ourScore}
                 </span>
-                <span className="text-slate-900 text-4xl font-thin">-</span>
-                <span className="font-bebas font-black text-7xl text-slate-900 leading-none">
+                <span className="text-slate-900 text-3xl font-thin">-</span>
+                <span className="font-bebas font-black text-6xl text-slate-900 leading-none">
                   {match.opponentScore}
                 </span>
               </div>
               {match.pkInfo?.isPk && (
-                <div className="text-[10px] font-black text-blue-600 mt-3 px-3 py-1 bg-blue-50 rounded-full border border-blue-100 uppercase tracking-[0.2em]">
+                <div className="text-xs font-black text-blue-600 mt-3 px-3 py-1 bg-blue-50 rounded-full border border-blue-100 uppercase tracking-[0.2em]">
                   PK {match.pkInfo.ourPkScore} - {match.pkInfo.opponentPkScore}
                 </div>
               )}
             </div>
             <div className="text-center">
-              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+              <span className="text-xs font-black text-slate-600 uppercase tracking-widest block mb-2">
                 対戦相手
               </span>
               <div className="font-heading font-black text-sm text-slate-700 leading-tight">
@@ -154,7 +154,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
             className={`flex-1 py-3 text-sm font-black tracking-wide transition-colors ${
               activeTab === 'record'
                 ? 'border-b-2 border-sharks-green text-sharks-green'
-                : 'text-slate-400'
+                : 'text-slate-600'
             }`}
             onClick={() => setActiveTab('record')}
           >
@@ -164,7 +164,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
             className={`flex-1 py-3 text-sm font-black tracking-wide transition-colors ${
               activeTab === 'info'
                 ? 'border-b-2 border-sharks-green text-sharks-green'
-                : 'text-slate-400'
+                : 'text-slate-600'
             }`}
             onClick={() => setActiveTab('info')}
           >
@@ -222,7 +222,7 @@ export default function MatchDetailClient({ match, gradeId, isLoggedIn }: Props)
             )}
             {match.pkInfo?.isPk && (
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 uppercase tracking-[0.2em]">
+                <span className="text-xs font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 uppercase tracking-[0.2em]">
                   PK {match.pkInfo.ourPkScore} - {match.pkInfo.opponentPkScore}
                 </span>
               </div>

@@ -295,3 +295,28 @@ test('BANDには指定日付の非ライブ試合だけが含まれる', () => {
     ];
     assert.deepEqual(completedMatchesOnDate(records, '2026-12-26').map(match => match.matchId), ['finished']);
 });
+
+test('BAND簡易・詳細出力は選択済み試合の会場・形式・PKを正しく扱う', () => {
+    const { generateBandText } = load('src/lib/band.ts');
+    const base = { matchDate: '2026-12-26', isLive: false, ourScore: 1, opponentScore: 1, result: 'draw', scorers: 'A(2), B' };
+    const selected = [
+        { ...base, matchId: 'a', matchType: 'friendly', matchFormat: 'one_game', matchDuration: 15, opponentName: 'A FC', venueName: '会場A' },
+        { ...base, matchId: 'b', matchType: 'tournament', tournamentName: '大会B', matchFormat: 'halves', opponentName: 'B FC', venueName: '会場B', pkInfo: { isPk: true, ourPkScore: 4, opponentPkScore: 3 } },
+        { ...base, matchId: 'c', isLive: true, opponentName: 'LIVE FC' },
+    ];
+    const simple = generateBandText(selected, 'U10', '2026-12-26', 'simple');
+    assert.match(simple, /12月26日\(土\) フレンドリー/);
+    assert.match(simple, /@会場A\n15分１本/);
+    assert.match(simple, /大会B\n@会場B\n前後半/);
+    assert.match(simple, /②△1-1（PK 4-3）/);
+    assert.doesNotMatch(simple, /LIVE FC/);
+    const detailed = generateBandText(selected, 'U10', '2026-12-26', 'detailed');
+    assert.match(detailed, /① vs A FC/);
+    assert.match(detailed, /② vs B FC/);
+    assert.match(detailed, /得点：A×2、B/);
+    assert.doesNotMatch(detailed, /LIVE FC/);
+    const one = generateBandText([selected[1]], 'U10', '2026-12-26', 'detailed');
+    assert.doesNotMatch(one, /A FC|会場A/);
+    assert.match(one, /① vs B FC/);
+    assert.equal(generateBandText([], 'U10', '2026-12-26', 'simple'), '（この日の試合記録がありません）');
+});

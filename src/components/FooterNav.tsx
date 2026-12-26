@@ -12,7 +12,7 @@ export default function FooterNav() {
     const isInput =
         pathname.includes('/match/new') ||
         (pathname.includes('/match/') && !pathname.includes('/view') && !pathname.includes('/archive'));
-    const isHistory = !!gradeId && pathname === `/grade/${gradeId}`;
+    const isHistory = !!gradeId && (pathname === `/grade/${gradeId}` || pathname.includes('/archive') || pathname.includes('/view'));
     const isStats = pathname.includes('/stats');
     const isMenu =
         pathname.includes('/settings') ||
@@ -42,7 +42,7 @@ export default function FooterNav() {
             requiresGrade: true,
         },
         {
-            label: 'サマリー',
+            label: '成績',
             href: gradeId ? `/grade/${gradeId}/stats` : '/',
             active: isStats,
             requiresGrade: true,
@@ -95,7 +95,7 @@ export default function FooterNav() {
                 <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
         ),
-        サマリー: (active) => (
+        成績: (active) => (
             <svg
                 className="w-[22px] h-[22px]"
                 fill="none"
@@ -140,9 +140,11 @@ export default function FooterNav() {
                     return (
                         <Link
                             key={item.label}
-                            href={disabled ? '/' : item.href}
+                            href={disabled ? '/#grades' : item.href}
+                            aria-current={item.active ? 'page' : undefined}
+                            aria-label={disabled ? `${item.label}（学年を選択）` : item.label}
                             className={`flex flex-col items-center justify-center gap-1 flex-1 h-full transition-all relative ${
-                                disabled ? 'opacity-30' : 'hover:scale-[1.03]'
+                                disabled ? 'opacity-60' : 'hover:scale-[1.03]'
                             }`}
                         >
                             {item.active && (
@@ -150,7 +152,7 @@ export default function FooterNav() {
                             )}
                             {icons[item.label]?.(item.active)}
                             <span
-                                className={`text-[9px] font-black tracking-widest leading-none ${
+                                className={`text-xs font-bold leading-none ${
                                     item.active ? 'text-sharks-accent' : 'text-slate-300'
                                 }`}
                             >

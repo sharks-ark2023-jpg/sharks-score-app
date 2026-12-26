@@ -109,8 +109,8 @@ export default function StatsPage() {
                         </svg>
                     </Link>
                     <div>
-                        <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">STATS</h1>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">戦績ダッシュボード</p>
+                        <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">成績・集計</h1>
+                        <p className="text-xs font-black text-gray-400 uppercase tracking-[0.2em]">戦績ダッシュボード</p>
                     </div>
                 </header>
                 <div className="flex justify-center p-12">
@@ -133,7 +133,7 @@ export default function StatsPage() {
                         </svg>
                     </Link>
                     <div>
-                        <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">STATS</h1>
+                        <h1 className="text-xl font-black text-gray-900 tracking-tighter uppercase">成績・集計</h1>
                     </div>
                 </header>
                 <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-sm font-bold">
@@ -156,8 +156,8 @@ export default function StatsPage() {
                     </svg>
                 </Link>
                 <div>
-                    <h1 className="text-xl font-black text-white tracking-tighter">{gradeId} サマリー</h1>
-                    <p className="text-[10px] font-black text-white/60 uppercase tracking-[0.2em]">{gradeId} MATCH CENTER</p>
+                    <h1 className="text-xl font-black text-white tracking-tighter">{gradeId} 成績・集計</h1>
+                    <p className="text-xs font-black text-white/60 uppercase tracking-[0.2em]">{gradeId} MATCH CENTER</p>
                 </div>
             </header>
 
@@ -165,11 +165,11 @@ export default function StatsPage() {
 
                 {/* セクション1: 過去1ヶ月の戦績 */}
                 <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                    <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5">
+                    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-5">
                         Recent Record
                     </h2>
                     {recentCounts.total === 0 ? (
-                        <p className="text-center text-slate-300 font-black text-[10px] uppercase tracking-widest py-8">
+                        <p className="text-center text-slate-300 font-black text-xs uppercase tracking-widest py-8">
                             No Matches
                         </p>
                     ) : (
@@ -178,15 +178,15 @@ export default function StatsPage() {
                             <div className="grid grid-cols-3 gap-3 mb-5">
                                 <div className="flex flex-col items-center justify-center bg-sharks-green/10 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-sharks-green">{recentCounts.win}</span>
-                                    <span className="text-[9px] font-black text-sharks-green tracking-widest uppercase">Win</span>
+                                    <span className="text-xs font-black text-sharks-green tracking-widest uppercase">Win</span>
                                 </div>
                                 <div className="flex flex-col items-center justify-center bg-slate-100 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-[#94A3B8]">{recentCounts.draw}</span>
-                                    <span className="text-[9px] font-black text-[#94A3B8] tracking-widest uppercase">Draw</span>
+                                    <span className="text-xs font-black text-[#94A3B8] tracking-widest uppercase">Draw</span>
                                 </div>
                                 <div className="flex flex-col items-center justify-center bg-sharks-red/10 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-sharks-red">{recentCounts.loss}</span>
-                                    <span className="text-[9px] font-black text-sharks-red tracking-widest uppercase">Lose</span>
+                                    <span className="text-xs font-black text-sharks-red tracking-widest uppercase">Lose</span>
                                 </div>
                             </div>
 
@@ -194,9 +194,9 @@ export default function StatsPage() {
                             <div className="flex items-center justify-between px-1">
                                 <div className="flex items-baseline gap-1">
                                     <span className="font-bebas font-black text-3xl text-slate-700 leading-none">{winRate(recentCounts)}</span>
-                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Win Rate</span>
+                                    <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Win Rate</span>
                                 </div>
-                                <div className="flex items-center gap-3 text-[10px] font-black text-slate-500">
+                                <div className="flex items-center gap-3 text-xs font-black text-slate-500">
                                     <span className="flex items-center gap-1">
                                         <span className="text-sharks-green">得点</span>
                                         <span className="font-bebas font-black text-xl leading-none text-slate-700">{recentGoalsFor}</span>
@@ -212,7 +212,7 @@ export default function StatsPage() {
                             {/* ストリーク */}
                             {streak && streak.count >= 2 && (
                                 <div className="mt-4 px-1 flex items-center gap-2">
-                                    <span className={`text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest ${
+                                    <span className={`text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest ${
                                         streak.result === 'win'
                                             ? 'bg-sharks-green/10 text-sharks-green'
                                             : streak.result === 'loss'
@@ -229,11 +229,11 @@ export default function StatsPage() {
 
                 {/* セクション2: 今年度 公式戦戦績 */}
                 <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                    <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5">
+                    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-5">
                         Official Matches — This Season
                     </h2>
                     {officialCounts.total === 0 ? (
-                        <p className="text-center text-slate-300 font-black text-[10px] uppercase tracking-widest py-8">
+                        <p className="text-center text-slate-300 font-black text-xs uppercase tracking-widest py-8">
                             No Official Matches
                         </p>
                     ) : (
@@ -242,33 +242,33 @@ export default function StatsPage() {
                             <div className="grid grid-cols-3 gap-3 mb-5">
                                 <div className="flex flex-col items-center justify-center bg-sharks-green/10 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-sharks-green">{officialCounts.win}</span>
-                                    <span className="text-[9px] font-black text-sharks-green tracking-widest uppercase">Win</span>
+                                    <span className="text-xs font-black text-sharks-green tracking-widest uppercase">Win</span>
                                 </div>
                                 <div className="flex flex-col items-center justify-center bg-slate-100 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-[#94A3B8]">{officialCounts.draw}</span>
-                                    <span className="text-[9px] font-black text-[#94A3B8] tracking-widest uppercase">Draw</span>
+                                    <span className="text-xs font-black text-[#94A3B8] tracking-widest uppercase">Draw</span>
                                 </div>
                                 <div className="flex flex-col items-center justify-center bg-sharks-red/10 rounded-2xl py-5 gap-1">
                                     <span className="font-bebas font-black text-5xl leading-none text-sharks-red">{officialCounts.loss}</span>
-                                    <span className="text-[9px] font-black text-sharks-red tracking-widest uppercase">Lose</span>
+                                    <span className="text-xs font-black text-sharks-red tracking-widest uppercase">Lose</span>
                                 </div>
                             </div>
 
                             {/* 勝率 */}
                             <div className="flex items-baseline gap-1 px-1 mb-5">
                                 <span className="font-bebas font-black text-3xl text-slate-700 leading-none">{winRate(officialCounts)}</span>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Win Rate</span>
+                                <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Win Rate</span>
                             </div>
 
                             {/* 大会名一覧 */}
                             {tournamentNames.length > 0 && (
                                 <div className="border-t border-slate-100 pt-4">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-3">Tournaments</p>
+                                    <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Tournaments</p>
                                     <div className="flex flex-wrap gap-2">
                                         {tournamentNames.map(name => (
                                             <span
                                                 key={name}
-                                                className="text-[10px] font-black text-sharks-blue bg-sharks-blue/10 px-3 py-1.5 rounded-full tracking-wide"
+                                                className="text-xs font-black text-sharks-blue bg-sharks-blue/10 px-3 py-1.5 rounded-full tracking-wide"
                                             >
                                                 {name}
                                             </span>
@@ -282,16 +282,16 @@ export default function StatsPage() {
 
                 {/* セクション3: トップスコアラー */}
                 <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                    <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5">
+                    <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-5">
                         Top Scorers
                     </h2>
                     <div className="flex flex-wrap gap-2 mb-5">
                         {([['all', '総合'], ['tournament', '公式'], ['friendly', 'フレンドリー'], ['saturday', '土曜'], ['sunday', '日曜'], ['holiday', '祝日']] as const).map(([filter, label]) => (
-                            <button key={filter} type="button" onClick={() => setRankingFilter(filter)} className={`px-3 py-1.5 rounded-full text-[10px] font-black ${rankingFilter === filter ? 'bg-sharks-green text-white' : 'bg-slate-100 text-slate-500'}`}>{label}</button>
+                            <button key={filter} type="button" onClick={() => setRankingFilter(filter)} className={`px-3 py-1.5 rounded-full text-xs font-black ${rankingFilter === filter ? 'bg-sharks-green text-white' : 'bg-slate-100 text-slate-500'}`}>{label}</button>
                         ))}
                     </div>
                     {topScorers.length === 0 ? (
-                        <p className="text-center text-slate-300 font-black text-[10px] uppercase tracking-widest py-8">
+                        <p className="text-center text-slate-300 font-black text-xs uppercase tracking-widest py-8">
                             No Score Data
                         </p>
                     ) : (
@@ -334,7 +334,7 @@ export default function StatsPage() {
                                             {/* 得点数 */}
                                             <div className="flex items-baseline shrink-0">
                                                 <span className="font-bebas font-black text-2xl leading-none text-slate-900">{goals}</span>
-                                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">goals</span>
+                                                <span className="text-xs font-black text-slate-400 uppercase tracking-widest ml-1">goals</span>
                                             </div>
                                         </div>
                                     );

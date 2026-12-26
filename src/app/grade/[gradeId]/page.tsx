@@ -1,6 +1,6 @@
 'use client';
 
-import { completedMatchesOnDate } from '@/lib/band';
+import { completedMatchesOnDate, generateBandText, type BandFormat } from '@/lib/band';
 import { todayInJapan } from '@/lib/date';
 import { APP_VERSION } from '@/lib/version';
 
@@ -31,6 +31,9 @@ export default function GradeDashboard() {
     const [bandDate, setBandDate] = useState('');
     const [bandText, setBandText] = useState('');
     const [copied, setCopied] = useState(false);
+    const [copyError, setCopyError] = useState(false);
+    const [bandSelected, setBandSelected] = useState<string[]>([]);
+    const [bandFormat, setBandFormat] = useState<BandFormat>('simple');
 
     const { data: matchesRes, error, isLoading } = useSWR<{ matches: Match[], spreadsheetId: string }>(
         `/api/matches?grade=${gradeId}`,
@@ -111,62 +114,53 @@ export default function GradeDashboard() {
 
     const hasArchive = allMatches.some(m => !isActiveMonth(m.matchDate));
 
-    const parseScorers = (scorers: string): string => {
-        if (!scorers) return '';
-        return scorers.split(',').map(s => {
-            const t = s.trim();
-            const m = t.match(/^(.+)\((\d+)\)$/);
-            return m ? `${m[1].trim()}×${m[2]}` : t;
-        }).filter(Boolean).join(' ');
+    const bandMatches = completedMatchesOnDate(allMatches, bandDate).reverse();
+    const pendingMatches = allMatches.filter(match => match.matchDate === bandDate && match.isLive).length;
+    const selectedMatches = bandMatches.filter(match => bandSelected.includes(match.matchId));
+
+    const updateBand = (date: string, ids: string[], format: BandFormat) => {
+        setBandDate(date);
+        setBandSelected(ids);
+        setBandFormat(format);
+        const selected = completedMatchesOnDate(allMatches, date).reverse().filter(match => ids.includes(match.matchId));
+        setBandText(generateBandText(selected, gradeId, date, format));
+        setCopied(false);
+        setCopyError(false);
     };
 
-    const generateBandText = (date: string): string => {
-        const dayMatches = completedMatchesOnDate(allMatches, date).reverse();
-        if (dayMatches.length === 0) return '（この日の試合記録がありません）';
-        const first = dayMatches[0];
-        const d = new Date(date + 'T00:00:00');
-        const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
-        const dateStr = `${d.getMonth() + 1}月${d.getDate()}日(${weekdays[d.getDay()]})`;
-        const eventName = first.matchType === 'tournament' && first.tournamentName ? first.tournamentName : 'フレンドリー';
-        const formatStr = first.matchFormat === 'halves' ? '前後半' : `${first.matchDuration ?? 15}分１本`;
-        const nums = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩','⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳'];
-        const matchLines = dayMatches.map((m, i) => {
-            const num = nums[i] || `(${i + 1})`;
-            const sym = m.result === 'win' ? '○' : m.result === 'loss' ? '●' : '△';
-            const score = `${m.ourScore}-${m.opponentScore}`;
-            const scorerStr = parseScorers(m.scorers || '');
-            const names = scorerStr ? scorerStr.split(' ').filter(Boolean) : [];
-            if (names.length === 0) return `${num}${sym}${score}`;
-            if (names.length <= 3) return `${num}${sym}${score}　${scorerStr}`;
-            return `${num}${sym}${score}\n　${scorerStr}`;
-        }).join('\n');
-        const lines = ['【試合結果】', gradeId, `${dateStr} ${eventName}`];
-        if (first.venueName) lines.push(`@${first.venueName}`);
-        lines.push(formatStr, matchLines, '', '〇〇コーチ、〇〇コーチご指導ありがとうございました。', '〇〇父、審判ありがとうございました。', '保護者の皆様、引率、撮影、応援のご協力ありがとうございました。', '', `${gradeId}マネ　〇〇、〇〇`, '#試合結果');
-        return lines.join('\n');
+    const selectBandDate = (date: string) => {
+        updateBand(date, completedMatchesOnDate(allMatches, date).map(match => match.matchId), bandFormat);
     };
 
     const openBandModal = () => {
-        const today = todayInJapan();
-        setBandDate(today);
-        setBandText(generateBandText(today));
+        selectBandDate(todayInJapan());
         setIsBandModalOpen(true);
-        setCopied(false);
     };
 
     const handleCopy = async () => {
+        setCopyError(false);
         try {
             await navigator.clipboard.writeText(bandText);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
         } catch {
-            const el = document.createElement('textarea');
-            el.value = bandText;
-            document.body.appendChild(el);
-            el.select();
-            document.execCommand('copy');
-            document.body.removeChild(el);
+            const field = document.createElement('textarea');
+            field.value = bandText;
+            field.style.position = 'fixed';
+            field.style.opacity = '0';
+            document.body.appendChild(field);
+            try {
+                field.select();
+                if (!document.execCommand('copy')) throw new Error('copy unavailable');
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+            } catch {
+                setCopied(false);
+                setCopyError(true);
+            } finally {
+                field.remove();
+            }
         }
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
     };
 
     return (
@@ -179,7 +173,7 @@ export default function GradeDashboard() {
                     </div>
                     <div>
                         <h1 className="font-black text-lg tracking-tight text-white drop-shadow-md">{teamName} {gradeId}</h1>
-                        <p className="text-[9px] font-black text-white/75 uppercase tracking-[0.2em]">MATCH CENTER</p>
+                        <p className="text-xs font-black text-white/75 uppercase tracking-[0.2em]">試合記録</p>
                     </div>
                 </div>
                 <div className="flex gap-2">
@@ -193,43 +187,43 @@ export default function GradeDashboard() {
               </div>
               <div className="relative z-10 grid grid-cols-2 text-center text-xs font-black">
                 <span className="py-3 border-b-[3px] border-sharks-accent">試合履歴</span>
-                <Link href={`/grade/${gradeId}/stats`} className="py-3 border-b-[3px] border-transparent text-white/75">サマリー</Link>
+                <Link href={`/grade/${gradeId}/stats`} className="py-3 border-b-[3px] border-transparent text-white/75">成績・集計</Link>
               </div>
             </header>
 
             <section className="app-surface animate-in fade-in slide-in-from-bottom-4 duration-500 px-3 pt-4">
                     {liveMatches.length > 0 && (
                         <div className="mb-10">
-                            <h2 className="text-[10px] font-black text-red-600 flex items-center gap-2 mb-4 uppercase tracking-[0.2em]">
+                            <h2 className="text-sm font-black text-red-600 flex items-center gap-2 mb-4 uppercase tracking-[0.2em]">
                                 <span className="relative flex h-2 w-2">
                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                                     <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
                                 </span>
-                                Match In Progress
+                                試合中
                             </h2>
                             <MatchList matches={liveMatches} gradeId={gradeId} teamName={teamName} />
                         </div>
                     )}
 
-                    <div className="flex justify-between items-center mb-6 pl-1 gap-2">
+                    <div className="flex flex-wrap justify-between items-center mb-4 gap-2">
                         <div className="flex items-center gap-2">
-                            <h2 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Recent Matches</h2>
+                            <h2 className="text-sm font-black text-slate-800">最近の試合</h2>
                         </div>
                         <div className="flex gap-2">
                             <button
                                 onClick={openBandModal}
-                                className="text-[9px] font-black border-2 border-gray-100 rounded-full px-3 py-1.5 bg-white text-gray-600 hover:bg-gray-900 hover:text-white hover:border-gray-900 transition-all outline-none whitespace-nowrap"
+                                className="text-xs font-black border-2 border-gray-100 min-h-11 rounded-lg px-3 py-2 bg-white text-gray-600 hover:bg-gray-900 hover:text-white hover:border-gray-900 transition-all outline-none whitespace-nowrap"
                             >
                                 BAND書き出し
                             </button>
                             <select
                                 value={filterType}
                                 onChange={(e) => setFilterType(e.target.value)}
-                                className="text-[9px] font-black border-2 border-gray-50 rounded-full px-3 py-1.5 bg-gray-50 text-gray-500 focus:bg-white focus:border-blue-500 transition-all outline-none"
+                                className="text-xs font-black border-2 border-gray-50 min-h-11 rounded-lg px-2 py-2 bg-gray-50 text-gray-500 focus:bg-white focus:border-blue-500 transition-all outline-none"
                             >
-                                <option value="all">ALL TYPES</option>
-                                <option value="friendly">FRIENDLY</option>
-                                <option value="tournament">OFFICIAL</option>
+                                <option value="all">すべて</option>
+                                <option value="friendly">練習試合</option>
+                                <option value="tournament">公式戦</option>
                             </select>
                         </div>
                     </div>
@@ -243,9 +237,9 @@ export default function GradeDashboard() {
 
                     {filteredMatches.length === 0 && !isLoading ? (
                         <div className="p-20 text-center bg-gray-50 rounded-[3rem] border-2 border-dashed border-gray-100">
-                            <p className="text-gray-300 font-black text-[10px] uppercase tracking-widest">{searchActive ? '一致する試合がありません' : 'No Matches Found'}</p>
+                            <p className="text-slate-600 font-bold text-sm uppercase tracking-widest">{searchActive ? '一致する試合がありません' : '試合記録はありません'}</p>
                             {!searchActive && (
-                                <p className="mt-4 text-[10px] font-black text-blue-500">START RECORDING →</p>
+                                <Link href={`/grade/${gradeId}/match/new`} className="mt-4 inline-flex min-h-11 items-center text-sharks-blue font-bold">新規試合を記録 →</Link>
                             )}
                         </div>
                     ) : (
@@ -256,7 +250,7 @@ export default function GradeDashboard() {
                         <div className="mt-8 text-center">
                             <Link
                                 href={`/grade/${gradeId}/archive`}
-                                className="inline-flex items-center gap-2 text-[10px] font-black text-slate-400 hover:text-slate-600 uppercase tracking-widest transition-colors"
+                                className="inline-flex items-center gap-2 text-sm font-black text-slate-400 hover:text-slate-600 uppercase tracking-widest transition-colors"
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
@@ -267,46 +261,68 @@ export default function GradeDashboard() {
                     )}
                 </section>
 
-            {/* BAND書き出しモーダル */}
             <Modal isOpen={isBandModalOpen} onClose={() => setIsBandModalOpen(false)} title="BAND書き出し">
                 <div className="space-y-4">
-                    <div className="flex items-center gap-3">
-                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">日付</label>
-                        <input
-                            type="date"
-                            value={bandDate}
-                            onChange={(e) => {
-                                setBandDate(e.target.value);
-                                setBandText(generateBandText(e.target.value));
-                                setCopied(false);
-                            }}
-                            className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold text-gray-700 focus:outline-none focus:border-blue-400"
-                        />
+                    <label className="block text-sm font-bold text-slate-700">
+                        日付
+                        <input type="date" value={bandDate} onChange={event => selectBandDate(event.target.value)}
+                            className="mt-1 block w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base" />
+                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold">書き出す試合（{selectedMatches.length}/{bandMatches.length}件）</h3>
+                        {bandMatches.length > 0 && <button type="button" className="min-h-11 px-2 text-sm font-bold text-sharks-blue underline"
+                            onClick={() => updateBand(bandDate, selectedMatches.length === bandMatches.length ? [] : bandMatches.map(match => match.matchId), bandFormat)}>
+                            {selectedMatches.length === bandMatches.length ? 'すべて解除' : 'すべて選択'}
+                        </button>}
                     </div>
-                    <textarea
-                        value={bandText}
-                        onChange={(e) => setBandText(e.target.value)}
-                        className="w-full h-80 border border-gray-100 rounded-2xl p-4 text-sm text-gray-700 leading-relaxed resize-none focus:outline-none focus:border-blue-300 bg-gray-50"
-                    />
-                    <button
-                        onClick={handleCopy}
-                        className={`w-full py-4 font-black rounded-2xl text-xs uppercase tracking-widest transition-all active:scale-95 ${copied ? 'bg-green-500 text-white shadow-lg shadow-green-100' : 'bg-gray-900 text-white hover:bg-black shadow-xl shadow-gray-200'}`}
-                    >
-                        {copied ? '✓ コピーしました' : '📋 コピー'}
+                    {pendingMatches > 0 && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">試合中の{pendingMatches}件は書き出し対象外です。</p>}
+                    {bandMatches.length === 0 && <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-600">この日の終了試合はありません。</p>}
+                    <div className="max-h-52 overflow-y-auto space-y-2">
+                        {bandMatches.map((match, index) => (
+                            <label key={match.matchId} className="flex min-h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                <input type="checkbox" className="h-5 w-5 shrink-0 accent-sharks-green" checked={bandSelected.includes(match.matchId)}
+                                    onChange={event => updateBand(bandDate, event.target.checked ? [...bandSelected, match.matchId] : bandSelected.filter(id => id !== match.matchId), bandFormat)} />
+                                <span className="min-w-0 flex-1 text-sm font-bold">{index + 1}. {match.opponentName || '対戦相手未記録'}</span>
+                                <span className="shrink-0 font-bold tabular-nums">{match.ourScore} − {match.opponentScore}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <fieldset className="space-y-2">
+                        <legend className="text-sm font-bold">書式</legend>
+                        <div className="grid grid-cols-2 gap-2">
+                            {(['simple', 'detailed'] as const).map(format => (
+                                <button key={format} type="button" aria-pressed={bandFormat === format}
+                                    onClick={() => { if (bandFormat !== format) updateBand(bandDate, bandSelected, format); }}
+                                    className={`min-h-12 rounded-lg border px-2 font-bold ${bandFormat === format ? 'border-sharks-green bg-sharks-green text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+                                    {format === 'simple' ? '簡易版' : '詳細版'}
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
+                    <label className="block text-sm font-bold">
+                        プレビュー（編集できます）
+                        <textarea value={bandText} onChange={event => { setBandText(event.target.value); setCopied(false); setCopyError(false); }}
+                            className="mt-2 w-full min-h-48 h-60 rounded-xl border border-slate-300 bg-slate-50 p-3 text-base leading-relaxed font-normal" />
+                    </label>
+                    <p className="text-xs text-slate-600">日付・試合選択・書式を変更すると文章が再生成されます。</p>
+                    {copyError && <p role="alert" className="text-sm text-red-700">コピーできませんでした。文章を長押ししてコピーしてください。</p>}
+                    <button type="button" onClick={handleCopy} disabled={!selectedMatches.length || !bandText.trim()}
+                        className="min-h-12 w-full rounded-xl bg-sharks-green px-4 py-3 text-base font-bold text-white disabled:opacity-50">
+                        {copied ? '✓ コピーしました' : '文章をコピー'}
                     </button>
                 </div>
             </Modal>
 
-            {/* Connection Status Section */}
+            {/* データ参照先 Section */}
             <footer className="mt-8 pt-8 border-t border-gray-50">
                 <div className="flex items-center gap-2 mb-3">
                     <span className="w-2 h-2 bg-green-500 rounded-full animate-ping"></span>
-                    <h2 className="text-[8px] font-black text-gray-300 uppercase tracking-[0.2em]">Connection Status</h2>
+                    <h2 className="text-xs font-black text-gray-300 uppercase tracking-[0.2em]">データ参照先</h2>
                 </div>
                 {spreadsheetId && (
                     <div className="p-4 bg-gray-50 rounded-2xl flex items-center justify-between group">
                         <div className="truncate">
-                            <p className="text-[10px] font-bold text-gray-400 truncate max-w-[180px] font-mono">{spreadsheetId}</p>
+                            <p className="text-sm font-bold text-gray-400 truncate max-w-[180px] font-mono">{spreadsheetId}</p>
                         </div>
                         <a
                             href={`https://docs.google.com/spreadsheets/d/${spreadsheetId}`}
@@ -320,7 +336,7 @@ export default function GradeDashboard() {
                         </a>
                     </div>
                 )}
-                <p className="mt-6 text-center text-[10px] text-gray-200 font-black tracking-widest uppercase">SHARKS SCORE APP v{APP_VERSION}</p>
+                <p className="mt-6 text-center text-sm text-gray-200 font-black tracking-widest uppercase">SHARKS SCORE APP v{APP_VERSION}</p>
             </footer>
         </main>
     );

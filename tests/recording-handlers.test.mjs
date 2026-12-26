@@ -95,7 +95,7 @@ test('復旧時に競合すれば再送せず得点を保持する', async () =>
     assert.equal(h.data.ourScore, 1);
     assert.equal(h.buttons('再試行').length, 0);
     assert.equal(h.calls.length, 2);
-    await h.click('B');
+    assert.equal(h.buttons('B').length, 0);
     assert.equal(h.data.ourScore, 1);
 });
 
@@ -122,4 +122,20 @@ test('未保存の得点を端末に保持して再表示時に復元する', as
     await reopened.click('再試行');
     assert.equal(reopened.calls.at(-1).body.strictVersion, true);
     assert.equal(records.size, 0);
+});
+
+test('ライブ画面の得点操作はチーム別に識別され、スコア表示は一箇所', async () => {
+    const h = harness(null, { ...baseline, ourScore: 3, opponentScore: 2 });
+    const controls = collect(h.tree, node => node.type === 'button' && node.props?.['aria-label']?.includes('得点'));
+    assert.equal(controls.length, 4);
+    assert.ok(controls.every(button => button.props.className.includes('min-h-12')));
+    const scoreboard = collect(h.tree, node => node.props?.['aria-label'] === '現在のスコア');
+    assert.equal(scoreboard.length, 1);
+    assert.ok(scoreboard[0].props.className.includes('sticky'));
+    assert.equal(collect(scoreboard[0], node => node.type === 'span' && node.props?.className?.includes('tabular-nums')).length, 2);
+    const opponentAdd = controls.find(button => button.props['aria-label'] === '対戦相手の得点を追加');
+    await opponentAdd.props.onClick();
+    h.render();
+    assert.equal(h.data.ourScore, 3);
+    assert.equal(h.data.opponentScore, 3);
 });

@@ -546,11 +546,24 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     });
 
     const isLiveMode = formData.matchPhase !== 'pre-game';
-    const canEditScore = formData.matchPhase !== 'halftime';
-    const canAddScorer = formData.matchPhase !== 'halftime';
+    const canEditScore = formData.matchPhase !== 'halftime' && saveStatus !== 'conflict';
+    const canAddScorer = canEditScore;
     const canUndoGoal = formData.matchPhase === 'pre-game' || formData.matchPhase === '1H' || formData.matchPhase === '2H';
     const scorerEntries = parseScorers(formData.scorers);
     const unassignedSource = formatScorers(getUnassignedScorers(formData));
+
+    const saveStatusBanner = (
+        <div role="status" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+            {saveStatus === 'idle' && '記録を入力できます'}
+            {saveStatus === 'pending' && '🟠 未保存の変更あり'}
+            {saveStatus === 'saving' && '保存中…'}
+            {saveStatus === 'saved' && (formData.matchPhase === 'full-time' ? '🟢 保存完了（追記は記録を確定）' : '🟢 保存済み')}
+            {saveStatus === 'failed' && '🔴 保存失敗・未保存の変更あり'}
+            {saveStatus === 'conflict' && '🔴 更新競合・未保存の変更あり'}
+            {saveStatus === 'failed' && <button type="button" onClick={retryDraft} className="ml-2 min-h-11 px-2 text-sharks-blue underline">再試行</button>}
+            {draftStorageFailed && <p className="text-red-700">端末への一時保存ができません。画面を閉じないでください。</p>}
+        </div>
+    );
 
     if (lockInfo?.locked) {
         return (
@@ -560,14 +573,14 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                     </svg>
                 </div>
-                <h2 className="text-xl font-black text-gray-900 mb-2 uppercase tracking-widest">Editing Locked</h2>
+                <h2 className="text-xl font-black text-gray-900 mb-2 uppercase tracking-widest">他の方が編集中です</h2>
                 <p className="text-sm text-gray-600 mb-6 leading-relaxed">
                     現在、<span className="font-bold text-orange-700">{lockInfo.lockedBy}</span> さんがこの試合を編集しています。<br />
                     二重更新を防ぐため、編集がロックされています。
                 </p>
                 <button
                     onClick={() => router.back()}
-                    className="w-full py-4 bg-white border-2 border-gray-200 text-gray-400 font-black rounded-2xl hover:bg-gray-50 transition-all uppercase text-[10px] tracking-widest"
+                    className="w-full py-4 bg-white border-2 border-gray-200 text-gray-400 font-black rounded-2xl hover:bg-gray-50 transition-all uppercase text-xs tracking-widest"
                 >
                     戻る
                 </button>
@@ -576,7 +589,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
     }
 
     return (
-        <form onSubmit={handleSubmit} className={isLiveMode ? "max-w-lg mx-auto space-y-4 pb-24 px-3 pt-3" : "space-y-6 max-w-lg mx-auto bg-white p-6 rounded-2xl shadow-sm border border-gray-100 relative pb-24"}>
+        <form onSubmit={handleSubmit} className={isLiveMode ? "w-full max-w-lg mx-auto space-y-4 pb-24 px-3 pt-3" : "space-y-6 w-full max-w-lg mx-auto bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100 relative pb-24"}>
             {!isLiveMode && (
             <div className="flex justify-between items-center border-b pb-4">
                 <h2 className="text-xl font-bold text-gray-900">
@@ -585,19 +598,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
             </div>
             )}
 
-            {(isLiveMode || saveStatus !== 'idle') && (
-                <div role="status" className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">
-                    {saveStatus === 'idle' && '記録を入力できます'}
-                    {saveStatus === 'pending' && '🟠 未保存の変更あり'}
-                    {saveStatus === 'saving' && '保存中…'}
-                    {saveStatus === 'saved' && (formData.matchPhase === 'full-time' ? '🟢 保存完了（追記は記録を確定）' : '🟢 保存済み')}
-                    {saveStatus === 'failed' && '🔴 保存失敗・未保存の変更あり'}
-                    {saveStatus === 'conflict' && '🔴 更新競合・未保存の変更あり'}
-                    {saveStatus === 'failed' && <button type="button" onClick={retryDraft} className="ml-3 underline">再試行</button>}
-                    {draftStorageFailed && <p className="text-red-700">端末への一時保存ができません。画面を閉じないでください。</p>}
-                </div>
-            )}
-            {error && (
+            {!isLiveMode && saveStatus !== 'idle' && saveStatusBanner}
+            {!isLiveMode && error && (
                 <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100">
                     {error}
                 </div>
@@ -614,7 +616,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                             name="matchDate"
                             value={formData.matchDate}
                             onChange={handleChange}
-                            className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-2"
+                            className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-3 text-base"
                             required
                         />
                     </label>
@@ -633,7 +635,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                         matchFormat: val === 'tournament' ? 'halves' : prev.matchFormat
                                     }));
                                 }}
-                                className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-2"
+                                className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-3 text-base"
                             >
                                 <option value="friendly">練習試合</option>
                                 <option value="tournament">公式戦・大会</option>
@@ -650,7 +652,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                     placeholder="大会名を入力"
                                     autoCapitalize="none"
                                     autoCorrect="off"
-                                    className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-2"
+                                    className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-3 text-base"
                                 />
                             </label>
                         )}
@@ -660,8 +662,8 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         <div className="flex items-center gap-3">
                             <div className={`w-3 h-3 rounded-full ${formData.isLive ? 'bg-red-600 animate-pulse' : 'bg-gray-300'}`}></div>
                             <div>
-                                <span className="text-xs font-black text-gray-700 block uppercase tracking-widest">Live Recording</span>
-                                <span className="text-[10px] text-gray-500 block leading-tight">リアルタイムで得点を記録・公開</span>
+                                <span className="text-xs font-black text-gray-700 block uppercase tracking-widest">リアルタイム速報</span>
+                                <span className="text-xs text-gray-500 block leading-tight">リアルタイムで得点を記録・公開</span>
                             </div>
                         </div>
                         <label className="relative inline-flex items-center cursor-pointer">
@@ -683,14 +685,14 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                 <button
                                     type="button"
                                     onClick={() => setFormData(p => ({ ...p, matchFormat: 'halves' }))}
-                                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all ${formData.matchFormat === 'halves' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'}`}
+                                    className={`flex-1 min-h-11 py-2 text-sm font-bold rounded-md transition-all ${formData.matchFormat === 'halves' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'}`}
                                 >
                                     前後半
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setFormData(p => ({ ...p, matchFormat: 'one_game' }))}
-                                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all ${formData.matchFormat === 'one_game' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'}`}
+                                    className={`flex-1 min-h-11 py-2 text-sm font-bold rounded-md transition-all ${formData.matchFormat === 'one_game' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'}`}
                                 >
                                     1本
                                 </button>
@@ -707,7 +709,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                     placeholder="15"
                                     className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-2 pr-10 text-center font-bold"
                                 />
-                                <span className="absolute right-3 top-2 text-[10px] items-center flex h-6 text-gray-400 font-bold uppercase pointer-events-none">min</span>
+                                <span className="absolute right-3 top-2 text-xs items-center flex h-6 text-gray-400 font-bold uppercase pointer-events-none">分</span>
                             </div>
                         </label>
                     </div>
@@ -743,214 +745,62 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                             onClick={() => handlePhaseChange('1H')}
                             className="w-full py-4 bg-red-600 text-white font-black rounded-2xl shadow-lg shadow-red-200 hover:bg-red-700 transition-all uppercase text-xs tracking-[0.2em]"
                         >
-                            {formData.matchFormat === 'one_game' ? '試合開始 (Start)' : '前半開始 (Start 1H)'}
+                            {formData.matchFormat === 'one_game' ? '試合開始' : '前半開始'}
                         </button>
                     </div>
                 )}
 
-                {/* ========== ライブ中UI（1H / halftime / 2H / full-time） ========== */}
+                {/* スコア・保存状態はスクロール中も表示する */}
                 {formData.matchPhase !== 'pre-game' && (
                     <div className="space-y-4">
-                        {/* ライブヘッダー (カンプ②) */}
-                        <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-[#00693E] to-[#00472A] rounded-xl text-white shadow-md border border-[#004D33]/30">
-                            {/* LIVE インジケーター */}
-                            <div className="flex items-center gap-2 min-w-0">
-                                <span className="relative flex h-2 w-2 flex-shrink-0">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
-                                </span>
-                                <span className="text-red-500 font-black text-xs tracking-wider uppercase">● LIVE</span>
-                                <span className="text-slate-300 font-bold text-xs">
-                                    {formData.matchPhase === '1H' && (formData.matchFormat === 'one_game' ? '進行中' : '前半')}
-                                    {formData.matchPhase === 'halftime' && 'ハーフタイム'}
-                                    {formData.matchPhase === '2H' && '後半'}
-                                    {formData.matchPhase === 'full-time' && '試合終了'}
-                                </span>
-                            </div>
-
-                            {/* フェーズアクションボタン */}
-                            <div className="min-w-0">
-                                {formData.matchPhase === '1H' && formData.matchFormat !== 'one_game' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handlePhaseChange('halftime')}
-                                        disabled={saving}
-                                        className="px-4 py-2 bg-amber-400 text-amber-950 hover:bg-amber-300 disabled:opacity-50 font-black rounded-lg text-[11px] tracking-wider transition-all shadow-sm"
-                                    >
-                                        前半終了
-                                    </button>
-                                )}
-                                {formData.matchPhase === '1H' && formData.matchFormat === 'one_game' && (
-                                    <button
-                                        type="button"
-                                        onClick={handleEndMatch}
-                                        disabled={saving}
-                                        className="px-4 py-2 bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 font-black rounded-lg text-[11px] tracking-wider transition-all shadow-sm"
-                                    >
-                                        試合終了
-                                    </button>
-                                )}
-                                {formData.matchPhase === 'halftime' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handlePhaseChange('2H')}
-                                        disabled={saving}
-                                        className="px-4 py-2 bg-white text-sharks-green hover:bg-green-50 disabled:opacity-50 font-black rounded-lg text-[11px] tracking-wider transition-all shadow-sm"
-                                    >
-                                        後半開始
-                                    </button>
-                                )}
-                                {formData.matchPhase === '2H' && (
-                                    <button
-                                        type="button"
-                                        onClick={handleEndMatch}
-                                        disabled={saving}
-                                        className="px-4 py-2 bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 font-black rounded-lg text-[11px] tracking-wider transition-all shadow-sm"
-                                    >
-                                        試合終了
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* スコア大表示 (カンプ②) */}
-                        <div className="flex items-center justify-between px-6 py-5 bg-white rounded-2xl border border-slate-100 shadow-sm">
-                            <div className="text-left w-1/3">
-                                <span className="text-[10px] font-black text-slate-400 block tracking-wider uppercase leading-none">{teamName}</span>
-                                <span className="text-[13px] font-black text-slate-800 leading-tight">{gradeId}</span>
-                            </div>
-                            <div className="flex items-center justify-center gap-3 w-1/3">
-                                <span className="font-bebas font-black text-5xl text-slate-950 leading-none">{formData.ourScore}</span>
-                                <span className="text-slate-300 text-3xl font-thin leading-none">-</span>
-                                <span className="font-bebas font-black text-5xl text-slate-950 leading-none">{formData.opponentScore}</span>
-                            </div>
-                            <div className="text-right w-1/3">
-                                <span className="text-[10px] font-black text-slate-400 block tracking-wider uppercase leading-none">対戦相手</span>
-                                <span className="text-[13px] font-black text-slate-800 leading-tight truncate block">{formData.opponentName || 'OPPONENT'}</span>
-                            </div>
-                        </div>
-
-                        <ScorerBreakdown match={formData} />
-
-                        {/* この試合で記録済みの得点者 */}
-                        <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3">
-                            <span className="shrink-0 text-xs font-black text-sharks-blue">⚽ 得点者</span>
-                            {scorerEntries.length > 0 ? (
-                                <div className="flex min-w-0 flex-wrap gap-2">
-                                    {scorerEntries.map(({ name, goals }) => (
-                                        <button
-                                            key={name}
-                                            type="button"
-                                            onClick={() => setScorerToRemove(name)}
-                                            className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-800 shadow-sm transition-colors hover:border-red-300 hover:bg-red-50"
-                                        >
-                                            {name}{goals > 1 ? ` ×${goals}` : ''}
-                                        </button>
-                                    ))}
+                        <section className="sticky top-0 z-20 space-y-2 rounded-2xl bg-sharks-bg pb-2" aria-label="現在のスコア">
+                            <div className="overflow-hidden rounded-2xl bg-sharks-navy text-white shadow-sm">
+                                <div className="flex items-center justify-between gap-2 px-4 pt-3 text-sm font-bold">
+                                    <span className="flex items-center gap-3">
+                                        {formData.isLive && <span className="h-2.5 w-2.5 rounded-full bg-red-400" aria-hidden="true" />}
+                                        {formData.matchPhase === '1H' && (formData.matchFormat === 'one_game' ? '試合中' : '前半')}
+                                        {formData.matchPhase === 'halftime' && 'ハーフタイム'}
+                                        {formData.matchPhase === '2H' && '後半'}
+                                        {formData.matchPhase === 'full-time' && '試合終了'}
+                                    </span>
+                                    <span className="text-white/85">{gradeId}</span>
                                 </div>
-                            ) : (
-                                <span className="text-xs font-bold text-slate-400">まだ得点記録はありません</span>
-                            )}
-                        </div>
-                        {formData.matchPhase === 'full-time' && (
-                            <p className="-mt-2 text-center text-[10px] font-bold text-slate-500">試合終了後の修正は「記録を確定」で保存されます</p>
-                        )}
-
-                        {/* スコア入力カウンター 2列カード (カンプ②) */}
-                        <div className="space-y-1">
-                            <span className="text-xs font-black text-slate-500 uppercase tracking-widest block pl-1">スコアを入力</span>
-                            <div className="grid grid-cols-2 gap-4">
-                                {/* SHARKS入力 */}
-                                <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
-                                    <div className="bg-sharks-blue text-white text-center py-1.5 text-[10px] font-black tracking-widest uppercase">
-                                        SHARKS
+                                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pt-2 pb-3 text-center">
+                                    <div className="min-w-0">
+                                        <p className="min-h-5 text-sm font-bold [overflow-wrap:anywhere]">{teamName}</p>
+                                        <span className="font-bebas text-6xl leading-none tabular-nums text-sharks-accent">{formData.ourScore}</span>
                                     </div>
-                                    <div className="p-3 flex items-center justify-between gap-1 flex-grow">
-                                        <button
-                                            type="button"
-                                            onClick={() => incrementScore('our', -1)}
-                                            disabled={!canEditScore}
-                                            className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-500 font-bold border border-slate-200/60 active:scale-90 transition-all"
-                                        >
-                                            −
-                                        </button>
-                                        <span className="font-bebas font-black text-4xl text-slate-900 leading-none min-w-[30px] text-center">
-                                            {formData.ourScore}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => incrementScore('our', 1)}
-                                            disabled={!canEditScore}
-                                            className="w-8 h-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-blue-600 font-bold border border-blue-200/50 active:scale-90 transition-all"
-                                        >
-                                            ＋
-                                        </button>
+                                    <span className="font-bebas text-3xl text-white/60">−</span>
+                                    <div className="min-w-0">
+                                        <p className="min-h-5 text-sm font-bold [overflow-wrap:anywhere]">{formData.opponentName || '対戦相手'}</p>
+                                        <span className="font-bebas text-6xl leading-none tabular-nums">{formData.opponentScore}</span>
                                     </div>
                                 </div>
-
-                                {/* 対戦相手入力 */}
-                                <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
-                                    <div className="bg-[#2D3748] text-white text-center py-1.5 text-[10px] font-black tracking-widest uppercase">
-                                        対戦相手
+                                <div className="grid grid-cols-2 gap-2 border-t border-white/15 px-3 py-3">
+                                    <div className="flex gap-1">
+                                        <button type="button" aria-label="自チームの得点を1点減らす" onClick={() => incrementScore('our', -1)} disabled={!canEditScore}
+                                            className="min-h-12 w-12 shrink-0 rounded-lg border border-white/30 text-2xl font-bold text-white disabled:opacity-40">−</button>
+                                        <button type="button" aria-label="得点者不明の得点を追加" onClick={() => incrementScore('our', 1)} disabled={!canEditScore}
+                                            className="min-h-12 min-w-0 flex-1 rounded-lg bg-sharks-green px-1 text-sm font-bold text-white hover:bg-green-800 disabled:opacity-40">＋ 得点者不明</button>
                                     </div>
-                                    <div className="p-3 flex items-center justify-between gap-1 flex-grow">
-                                        <button
-                                            type="button"
-                                            onClick={() => incrementScore('opponent', -1)}
-                                            disabled={!canEditScore}
-                                            className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-500 font-bold border border-slate-200/60 active:scale-90 transition-all"
-                                        >
-                                            −
-                                        </button>
-                                        <span className="font-bebas font-black text-4xl text-slate-900 leading-none min-w-[30px] text-center">
-                                            {formData.opponentScore}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => incrementScore('opponent', 1)}
-                                            disabled={!canEditScore}
-                                            className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 font-bold border border-slate-200/60 active:scale-90 transition-all"
-                                        >
-                                            ＋
-                                        </button>
+                                    <div className="flex gap-1">
+                                        <button type="button" aria-label="対戦相手の得点を1点減らす" onClick={() => incrementScore('opponent', -1)} disabled={!canEditScore}
+                                            className="min-h-12 w-12 shrink-0 rounded-lg border border-white/30 text-2xl font-bold text-white disabled:opacity-40">−</button>
+                                        <button type="button" aria-label="対戦相手の得点を追加" onClick={() => incrementScore('opponent', 1)} disabled={!canEditScore}
+                                            className="min-h-12 min-w-0 flex-1 rounded-lg bg-white px-1 text-sm font-bold text-sharks-navy hover:bg-slate-100 disabled:opacity-40">＋ 失点</button>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-
-                        {/* 得点者を直接記録 */}
-                        {players.length > 0 && canAddScorer && (
-                            <div className="space-y-2">
-                                <span className="text-xs font-black text-slate-500 uppercase tracking-widest block pl-1">得点者をタップ</span>
-                                <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
-                                    <div className="grid grid-cols-3 gap-2">
-                                        {players.map(player => (
-                                            <button
-                                                key={player.name}
-                                                type="button"
-                                                onClick={() => handleQuickScorer(player.name)}
-                                                className="px-1.5 py-3 rounded-lg text-[11px] font-black transition-all active:scale-95 flex items-center justify-start gap-1.5 border leading-none bg-white text-[#2D3748] border-slate-200/80 hover:bg-blue-50 hover:border-sharks-blue"
-                                            >
-                                                {player.number && (
-                                                    <span className="text-[9px] font-black w-4 text-center shrink-0 text-slate-400">
-                                                        {player.number}
-                                                    </span>
-                                                )}
-                                                <span className="truncate flex-1 text-left">{player.name}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
+                            {saveStatusBanner}
+                            {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800">{error}</div>}
+                        </section>
                         {/* Undo Goal Button */}
-                        {lastGoalSnapshot !== null && canUndoGoal && (
-                            <div className="flex justify-center mt-2">
+                        {lastGoalSnapshot !== null && canUndoGoal && saveStatus !== 'conflict' && (
+                            <div className="flex justify-center">
                                 <button
                                     type="button"
                                     onClick={handleUndoGoal}
-                                    className="flex items-center gap-1.5 px-4 py-2 bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-black rounded-xl hover:bg-amber-100 transition-all active:scale-95 uppercase tracking-widest"
+                                    className="flex items-center gap-1.5 w-full min-h-11 justify-center px-4 py-2 bg-amber-50 border border-amber-200 text-amber-700 text-sm font-bold rounded-xl hover:bg-amber-100 transition-all active:scale-95 uppercase tracking-widest"
                                 >
                                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
@@ -959,6 +809,104 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                 </button>
                             </div>
                         )}
+                        {/* この試合で記録済みの得点者 */}
+                        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                            <span className="shrink-0 text-sm font-bold text-sharks-green">⚽ 得点者</span>
+                            {scorerEntries.length > 0 ? (
+                                <div className="flex min-w-0 flex-wrap gap-3">
+                                    {scorerEntries.map(({ name, goals }) => (
+                                        <button
+                                            key={name}
+                                            type="button"
+                                            onClick={() => setScorerToRemove(name)}
+                                            disabled={saveStatus === 'conflict'}
+                                            className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800 shadow-sm transition-colors hover:border-red-300 hover:bg-red-50"
+                                        >
+                                            {name}{goals > 1 ? ` ×${goals}` : ''}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <span className="text-sm font-bold text-slate-600">まだ得点記録はありません</span>
+                            )}
+                        </div>
+                        {formData.matchPhase === 'full-time' && (
+                            <p className="-mt-2 text-center text-xs font-bold text-slate-500">試合終了後の修正は「記録を確定」で保存されます</p>
+                        )}
+
+                        {/* 得点者を直接記録 */}
+                        {players.length > 0 && canAddScorer && (
+                            <div className="space-y-2">
+                                <span className="text-base font-bold text-slate-800 block pl-1">得点した選手をタップ</span>
+                                <div className="bg-white p-2 rounded-xl border border-slate-200">
+                                    <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-3">
+                                        {players.map(player => (
+                                            <button
+                                                key={player.name}
+                                                type="button"
+                                                onClick={() => handleQuickScorer(player.name)}
+                                                className="min-h-14 px-2 py-2 rounded-lg text-sm font-bold transition-all active:scale-95 flex items-center justify-start gap-1.5 border leading-none bg-white text-[#2D3748] border-slate-200/80 hover:bg-blue-50 hover:border-sharks-blue"
+                                            >
+                                                {player.number && (
+                                                    <span className="text-xs font-bold min-w-4 text-center shrink-0 text-slate-600">
+                                                        {player.number}
+                                                    </span>
+                                                )}
+                                                <span className="min-w-0 flex-1 text-left [overflow-wrap:anywhere]">{player.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <details className="rounded-xl border border-slate-200 bg-white px-3 py-2" open={formData.matchPhase === 'full-time' ? true : undefined}>
+                            <summary className="min-h-10 cursor-pointer py-2 text-sm font-bold text-slate-700">{formData.matchFormat === 'halves' ? '前後半・得点者の内訳' : '得点者の内訳'}</summary>
+                            <ScorerBreakdown match={formData} />
+                        </details>
+                            {/* フェーズアクションボタン */}
+                            {formData.matchPhase !== 'full-time' && <div className="min-w-0 pt-3 border-t border-slate-200">
+                                {formData.matchPhase === '1H' && formData.matchFormat !== 'one_game' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePhaseChange('halftime')}
+                                        disabled={saving || saveStatus === 'conflict'}
+                                        className="w-full min-h-12 px-4 py-3 bg-amber-400 text-amber-950 hover:bg-amber-300 disabled:opacity-50 font-black rounded-lg text-base tracking-wider transition-all shadow-sm"
+                                    >
+                                        前半終了
+                                    </button>
+                                )}
+                                {formData.matchPhase === '1H' && formData.matchFormat === 'one_game' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleEndMatch}
+                                        disabled={saving || saveStatus === 'conflict'}
+                                        className="w-full min-h-12 px-4 py-3 bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 font-black rounded-lg text-base tracking-wider transition-all shadow-sm"
+                                    >
+                                        試合終了
+                                    </button>
+                                )}
+                                {formData.matchPhase === 'halftime' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePhaseChange('2H')}
+                                        disabled={saving || saveStatus === 'conflict'}
+                                        className="w-full min-h-12 px-4 py-3 bg-sharks-green text-white hover:bg-green-800 disabled:opacity-50 font-black rounded-lg text-base tracking-wider transition-all shadow-sm"
+                                    >
+                                        後半開始
+                                    </button>
+                                )}
+                                {formData.matchPhase === '2H' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleEndMatch}
+                                        disabled={saving || saveStatus === 'conflict'}
+                                        className="w-full min-h-12 px-4 py-3 bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 font-black rounded-lg text-base tracking-wider transition-all shadow-sm"
+                                    >
+                                        試合終了
+                                    </button>
+                                )}
+                            </div>}
                     </div>
                 )}
 
@@ -968,51 +916,51 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         {formData.matchFormat === 'halves' && (
                             <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100 mb-2">
                                 <div className="space-y-3">
-                                    <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">前半 (1st Half)</p>
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <p className="text-xs font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">前半</p>
+                                    <div className="grid grid-cols-2 gap-3">
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">{teamName}</span>
+                                            <span className="text-xs font-bold text-gray-400 block text-center uppercase">{teamName}</span>
                                             <input
                                                 type="number"
                                                 name="ourScore1H"
                                                 value={formData.ourScore1H || 0}
                                                 onChange={handleChange}
-                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-2"
+                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-3"
                                             />
                                         </label>
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">相手</span>
+                                            <span className="text-xs font-bold text-gray-400 block text-center uppercase">相手</span>
                                             <input
                                                 type="number"
                                                 name="opponentScore1H"
                                                 value={formData.opponentScore1H || 0}
                                                 onChange={handleChange}
-                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-2"
+                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-3"
                                             />
                                         </label>
                                     </div>
                                 </div>
                                 <div className="space-y-3">
-                                    <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">後半 (2nd Half)</p>
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <p className="text-xs font-black text-blue-600 uppercase tracking-widest text-center border-b border-blue-100 pb-1">後半</p>
+                                    <div className="grid grid-cols-2 gap-3">
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">{teamName}</span>
+                                            <span className="text-xs font-bold text-gray-400 block text-center uppercase">{teamName}</span>
                                             <input
                                                 type="number"
                                                 name="ourScore2H"
                                                 value={formData.ourScore2H || 0}
                                                 onChange={handleChange}
-                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-2"
+                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-3"
                                             />
                                         </label>
                                         <label className="block">
-                                            <span className="text-[9px] font-bold text-gray-400 block text-center uppercase">相手</span>
+                                            <span className="text-xs font-bold text-gray-400 block text-center uppercase">相手</span>
                                             <input
                                                 type="number"
                                                 name="opponentScore2H"
                                                 value={formData.opponentScore2H || 0}
                                                 onChange={handleChange}
-                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-2"
+                                                className="mt-1 block w-full text-center font-bold rounded-lg border-gray-200 bg-white p-3"
                                             />
                                         </label>
                                     </div>
@@ -1022,7 +970,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
 
                         <div className="grid grid-cols-2 gap-4 bg-slate-50 p-6 rounded-3xl border border-slate-100">
                             <div className="text-center">
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">{teamName}</span>
+                                <span className="text-xs font-black text-slate-400 uppercase tracking-widest block mb-2">{teamName}</span>
                                 <div className="flex items-center justify-center gap-3">
                                     <button
                                         type="button"
@@ -1046,7 +994,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                 </div>
                             </div>
                             <div className="text-center border-l border-slate-100">
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">対戦相手</span>
+                                <span className="text-xs font-black text-slate-400 uppercase tracking-widest block mb-2">対戦相手</span>
                                 <div className="flex items-center justify-center gap-3">
                                     <button
                                         type="button"
@@ -1074,17 +1022,17 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         {/* Quick Scorer Buttons (pre-game) */}
                         {players.length > 0 && (
                             <div className="p-4 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-100">
-                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 text-center">タップで得点を記録 (自チーム)</p>
+                                <p className="text-xs font-black text-gray-400 uppercase tracking-widest mb-3 text-center">得点した選手をタップ</p>
                                 <div className="flex flex-wrap gap-2 justify-center">
                                     {players.map(player => (
                                         <button
                                             key={player.name}
                                             type="button"
                                             onClick={() => handleQuickScorer(player.name)}
-                                            className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
+                                            className="min-h-12 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
                                         >
                                             {player.number && (
-                                                <span className="bg-slate-100 px-1.5 rounded-md text-[10px] font-black text-slate-500">
+                                                <span className="bg-slate-100 px-1.5 rounded-md text-xs font-black text-slate-500">
                                                     {player.number}
                                                 </span>
                                             )}
@@ -1123,7 +1071,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     <button
                         type="button"
                         onClick={() => setShowAdvanced(!showAdvanced)}
-                        className="w-full py-3 bg-gray-50 border border-gray-100 rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest hover:bg-white hover:border-blue-100 hover:text-blue-500 transition-all flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-black text-gray-400 uppercase tracking-widest hover:bg-white hover:border-blue-100 hover:text-blue-500 transition-all flex items-center justify-center gap-3"
                     >
                         {showAdvanced ? (
                             <>
@@ -1158,7 +1106,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                         {formData.pkInfo?.isPk && (
                             <div className="grid grid-cols-2 gap-4 mt-3">
                                 <label className="block">
-                                    <span className="text-[10px] uppercase font-bold text-gray-500">自チームPK</span>
+                                    <span className="text-xs uppercase font-bold text-gray-500">自チームPK</span>
                                     <input
                                         type="number"
                                         value={formData.pkInfo?.ourPkScore || 0}
@@ -1167,7 +1115,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                     />
                                 </label>
                                 <label className="block">
-                                    <span className="text-[10px] uppercase font-bold text-gray-500">相手PK</span>
+                                    <span className="text-xs uppercase font-bold text-gray-500">相手PK</span>
                                     <input
                                         type="number"
                                         value={formData.pkInfo?.opponentPkScore || 0}
@@ -1244,7 +1192,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                                 value={formData.memo || ''}
                                 onChange={handleChange}
                                 rows={3}
-                                className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-2"
+                                className="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 p-3 text-base"
                             />
                         </label>
                     </>
@@ -1259,16 +1207,16 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                     <button
                         type="button"
                         onClick={() => router.back()}
-                        className="flex-1 px-4 py-4 border-2 border-gray-100 text-gray-400 font-black rounded-2xl hover:bg-gray-50 transition-all uppercase text-[10px] tracking-widest"
+                        className="flex-1 px-4 py-4 border border-slate-300 text-slate-700 font-bold rounded-xl hover:bg-gray-50 transition-all text-base tracking-widest"
                     >
-                        CANCEL
+                        キャンセル
                     </button>
                     <button
                         type="submit"
                         disabled={saving}
-                        className="flex-[2] px-4 py-4 bg-blue-600 text-white font-black rounded-2xl shadow-xl shadow-blue-100 hover:bg-blue-700 disabled:bg-blue-300 transition-all uppercase text-[10px] tracking-widest"
+                        className="flex-[2] px-4 py-4 bg-sharks-green text-white font-bold rounded-xl hover:bg-green-800 disabled:opacity-50 transition-all text-base tracking-widest"
                     >
-                        {saving ? 'SAVING...' : formData.matchPhase === 'full-time' ? '記録を確定' : '試合記録を保存'}
+                        {saving ? '保存中…' : formData.matchPhase === 'full-time' ? '記録を確定' : '試合記録を保存'}
                     </button>
                 </div>
             </div>
@@ -1371,7 +1319,7 @@ export default function MatchForm({ gradeId, initialMatch, onSaved }: MatchFormP
                             type="button"
                             onClick={handleDelete}
                             disabled={saving}
-                            className="text-xs font-bold text-red-500 hover:text-red-700 transition-colors flex items-center gap-1 p-2"
+                            className="text-xs font-bold text-red-500 hover:text-red-700 transition-colors flex items-center gap-1 p-3"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

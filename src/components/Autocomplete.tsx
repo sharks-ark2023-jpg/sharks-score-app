@@ -31,7 +31,7 @@ export default function Autocomplete({ value, onChange, options, placeholder, la
 
     return (
         <div className="relative" ref={containerRef}>
-            {label && <span className="text-sm font-medium text-gray-700">{label}</span>}
+            {label && <span className="text-base font-medium text-gray-700">{label}</span>}
             <input
                 type="text"
                 value={value}
@@ -46,7 +46,7 @@ export default function Autocomplete({ value, onChange, options, placeholder, la
                 onFocus={() => value.length > 0 && setIsOpen(true)}
             />
             {isOpen && filteredOptions.length > 0 && (
-                <ul className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm">
+                <ul className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-base">
                     {filteredOptions.map((option, index) => (
                         <li
                             key={index}

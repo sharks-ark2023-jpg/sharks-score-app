@@ -2,30 +2,26 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import GradeSelector from '@/components/GradeSelector';
+import Link from 'next/link';
 
 export default async function HomePage() {
   const session = await getServerSession(authOptions);
-
-  if (!session) {
-    redirect('/auth/signin');
-  }
+  if (!session) redirect('/auth/signin');
 
   return (
-    <main className="flex-grow container mx-auto px-4 py-8">
-      <header className="mb-8 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">学年選択</h1>
-        <p className="text-sm text-gray-500 mt-1">記録・閲覧する学年を選択してください</p>
-        <div className="mt-4">
-          <a
-            href="/manual"
-            className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-full uppercase tracking-[0.2em] hover:bg-blue-100 transition-colors"
-          >
-            使い方マニュアルを表示
-          </a>
+    <main className="flex-grow w-full max-w-lg mx-auto pb-10">
+      <header className="stadium-hero px-5 pt-8 pb-7">
+        <div className="relative z-10 flex items-end justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-white/90">向原シャークス</p>
+            <h1 className="font-bebas mt-1 text-5xl leading-none text-white">SHARKS SCORE</h1>
+          </div>
+          <Link href="/manual" className="flex min-h-12 items-center rounded-xl border border-white/40 bg-black/30 px-3 text-sm font-bold text-white">使い方</Link>
         </div>
       </header>
-
-      <GradeSelector />
+      <div className="app-surface px-4 pt-5">
+        <GradeSelector />
+      </div>
     </main>
   );
 }
