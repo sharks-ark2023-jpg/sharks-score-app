@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import useSWR from 'swr';
 import Link from 'next/link';
 import OpponentStats from '@/components/OpponentStats';
-import { Match } from '@/types';
+import { Match, type GlobalSettings } from '@/types';
 import { calcTopScorers, filterRankingMatches, RankingFilter } from '@/lib/scoring';
 
 const fetcher = (url: string) => fetch(url).then(async (r) => {
@@ -72,6 +72,9 @@ export default function StatsPage() {
         { revalidateOnFocus: false, dedupingInterval: 30_000 }
     );
 
+    const { data: settingsData, isLoading: aliasesLoading, error: aliasesError } = useSWR<{ settings: GlobalSettings | null }>(
+        `/api/settings?grade=${gradeId}`, fetcher
+    );
     const allMatches = data?.matches || [];
     const [rankingFilter, setRankingFilter] = useState<RankingFilter>('all');
 
@@ -281,7 +284,7 @@ export default function StatsPage() {
                     )}
                 </section>
 
-                <OpponentStats matches={allMatches} gradeId={gradeId} />
+                <OpponentStats matches={allMatches} gradeId={gradeId} aliasText={settingsData?.settings?.opponentAliases ?? ''} aliasesLoading={aliasesLoading} aliasesUnavailable={!!aliasesError} />
 
                 {/* セクション3: トップスコアラー */}
                 <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">

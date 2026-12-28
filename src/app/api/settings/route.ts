@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { updateGlobalSettings } from '@/lib/sheets';
 import { getErrorMessage } from '@/lib/errors';
+import { parseOpponentAliases } from '@/lib/opponent-aliases';
 import { getCommonSpreadsheetId } from '@/lib/spreadsheet-config';
 import { getCachedSettingsBundle, invalidateSettingsBundle } from '@/lib/settings-cache';
 
@@ -33,6 +34,13 @@ export async function POST(req: NextRequest) {
 
     try {
         const settings = await req.json();
+        if (settings?.opponentAliases !== undefined) {
+            if (typeof settings.opponentAliases !== 'string') {
+                return NextResponse.json({ error: '別名設定の形式が不正です' }, { status: 400 });
+            }
+            const { error } = parseOpponentAliases(settings.opponentAliases);
+            if (error) return NextResponse.json({ error }, { status: 400 });
+        }
         await updateGlobalSettings(settings, session.user.email);
         invalidateSettingsBundle();
         return NextResponse.json({ success: true });

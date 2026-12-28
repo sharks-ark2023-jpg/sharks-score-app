@@ -95,6 +95,7 @@ export async function getSettingsBundle(): Promise<{
         teamColor: settingsData.teamColor,
         gradesConfig: settingsData.gradesConfig,
         commonSpreadsheetId: settingsData.commonSpreadsheetId,
+        opponentAliases: settingsData.opponentAliases,
         lastUpdated: settingsData.lastUpdated,
         lastUpdatedBy: settingsData.lastUpdatedBy,
     } as GlobalSettings : null;
@@ -133,6 +134,7 @@ export async function getGlobalSettings(): Promise<GlobalSettings | null> {
             teamColor: row.teamColor,
             gradesConfig: row.gradesConfig,
             commonSpreadsheetId: row.commonSpreadsheetId,
+            opponentAliases: row.opponentAliases,
             lastUpdated: row.lastUpdated,
             lastUpdatedBy: row.lastUpdatedBy,
         } as GlobalSettings;
@@ -522,19 +524,23 @@ export async function updateCommonMaster(name: string, type: 'venue' | 'opponent
 
 export async function updateGlobalSettings(settings: Partial<GlobalSettings>, userEmail: string) {
     const commonId = getCommonSpreadsheetId();
-    if (!commonId) return;
+    if (!commonId) {
+        if (settings.opponentAliases !== undefined) throw new Error('共通設定シートが構成されていません');
+        return;
+    }
 
     try {
         const doc = await getGoogleSheet(commonId);
         let sheet = doc.sheetsByTitle['GlobalSettings'];
+        const requiredHeaders = ['teamName', 'teamLogoUrl', 'teamColor', 'gradesConfig', 'commonSpreadsheetId', 'lastUpdated', 'lastUpdatedBy'];
+        if (settings.opponentAliases !== undefined) requiredHeaders.push('opponentAliases');
 
         // シートが存在しない場合は作成
         if (!sheet) {
-            sheet = await doc.addSheet({ title: 'GlobalSettings', headerValues: ['teamName', 'teamLogoUrl', 'teamColor', 'gradesConfig', 'commonSpreadsheetId', 'lastUpdated', 'lastUpdatedBy'] });
+            sheet = await doc.addSheet({ title: 'GlobalSettings', headerValues: requiredHeaders });
         }
 
         // ヘッダーの同期
-        const requiredHeaders = ['teamName', 'teamLogoUrl', 'teamColor', 'gradesConfig', 'commonSpreadsheetId', 'lastUpdated', 'lastUpdatedBy'];
         await sheet.loadHeaderRow();
         const currentHeaders = sheet.headerValues;
         const missingHeaders = requiredHeaders.filter(h => !currentHeaders.includes(h));
@@ -556,6 +562,7 @@ export async function updateGlobalSettings(settings: Partial<GlobalSettings>, us
             if (settings.teamColor !== undefined) row.set('teamColor', settings.teamColor);
             if (settings.gradesConfig !== undefined) row.set('gradesConfig', settings.gradesConfig);
             if (settings.commonSpreadsheetId !== undefined) row.set('commonSpreadsheetId', settings.commonSpreadsheetId);
+            if (settings.opponentAliases !== undefined) row.set('opponentAliases', settings.opponentAliases);
             row.set('lastUpdated', new Date().toISOString());
             row.set('lastUpdatedBy', userEmail);
             await row.save();
@@ -566,6 +573,7 @@ export async function updateGlobalSettings(settings: Partial<GlobalSettings>, us
                 teamColor: settings.teamColor || '#1e3a8a',
                 gradesConfig: settings.gradesConfig || '',
                 commonSpreadsheetId: settings.commonSpreadsheetId || '',
+                ...(settings.opponentAliases !== undefined ? { opponentAliases: settings.opponentAliases } : {}),
                 lastUpdated: new Date().toISOString(),
                 lastUpdatedBy: userEmail,
             });

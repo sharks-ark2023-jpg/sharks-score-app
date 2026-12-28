@@ -3,14 +3,30 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { Match } from '@/types';
-import { hasRecordedScore, summarizeOpponents } from '@/lib/opponent-stats';
+import { parseOpponentAliases } from '@/lib/opponent-aliases';
+import { normalizeOpponentName } from '@/lib/match-search';
+import { hasRecordedScore, summarizeOpponents, type OpponentMatchFilter } from '@/lib/opponent-stats';
 
 const resultLabels = { win: '勝利', draw: '引分', loss: '敗戦' } as const;
 
-export default function OpponentStats({ matches, gradeId }: { matches: Match[]; gradeId: string }) {
-    const opponents = summarizeOpponents(matches);
+interface Props {
+    matches: Match[];
+    gradeId: string;
+    aliasText?: string;
+    aliasesLoading?: boolean;
+    aliasesUnavailable?: boolean;
+}
+
+export default function OpponentStats({ matches, gradeId, aliasText = '', aliasesLoading, aliasesUnavailable }: Props) {
+    const parsed = parseOpponentAliases(aliasText);
+    const aliases = parsed.groups;
+    const opponents = summarizeOpponents(matches, 'all', aliases);
     const [selectedKey, setSelectedKey] = useState('');
-    const selected = opponents.find(opponent => opponent.key === selectedKey) ?? opponents[0];
+    const [filter, setFilter] = useState<OpponentMatchFilter>('all');
+    const opponent = opponents.find(item => item.key === selectedKey) ?? opponents[0];
+    const selected = opponent && (filter === 'all' ? opponent : summarizeOpponents(matches, filter, aliases).find(item => item.key === opponent.key) ?? {
+        ...opponent, total: 0, win: 0, draw: 0, loss: 0, scored: 0, conceded: 0, scoreCount: 0, winRate: 0, recent: [],
+    });
 
     return (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="opponent-stats-title">
@@ -18,6 +34,11 @@ export default function OpponentStats({ matches, gradeId }: { matches: Match[]; 
                 <h2 id="opponent-stats-title" className="text-base font-bold text-slate-900">対戦相手別の通算成績</h2>
                 <p className="mt-1 text-xs text-slate-600">記録済みの終了試合・全期間</p>
             </div>
+            <Link href="/settings#opponent-aliases" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-bold text-sharks-green">
+                類似チーム名を設定
+            </Link>
+            {aliasesLoading && <p role="status" className="text-xs text-slate-600">チーム別名を読み込み中です。</p>}
+            {(aliasesUnavailable || parsed.error) && <p role="alert" className="text-sm text-amber-800">別名設定を確認できないため、取得済みの有効な設定のみで集計しています。</p>}
             {!selected ? (
                 <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">集計できる対戦記録がありません。</p>
             ) : (
@@ -29,10 +50,21 @@ export default function OpponentStats({ matches, gradeId }: { matches: Match[]; 
                             {opponents.map(opponent => <option key={opponent.key} value={opponent.key}>{opponent.name}（{opponent.total}試合）</option>)}
                         </select>
                     </label>
+                    {aliases.filter(group => normalizeOpponentName(group.canonical) === selected.key).map(group => (
+                        <p key={group.canonical} className="text-xs text-slate-600">統合している別名：{group.aliases.join('、')}</p>
+                    ))}
+                    <div role="group" aria-label="通算成績の試合種別" className="grid grid-cols-3 gap-2">
+                        {([['all', '全試合'], ['tournament', '公式戦'], ['friendly', 'TM']] as const).map(([value, label]) => (
+                            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
+                                className={`min-h-11 rounded-lg border px-2 text-sm font-bold ${filter === value ? 'border-sharks-green bg-sharks-green text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                     <div className="rounded-xl bg-sharks-navy p-4 text-white">
                         <div className="flex items-baseline justify-between gap-2">
                             <span className="text-sm font-bold">通算 {selected.total}試合</span>
-                            <span className="text-sm">勝率 <strong className="ml-1 text-2xl text-sharks-accent">{selected.winRate}%</strong></span>
+                            <span className="text-sm">勝率 <strong className="ml-1 text-2xl text-sharks-accent">{selected.total ? `${selected.winRate}%` : '—'}</strong></span>
                         </div>
                         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                             {([
@@ -51,12 +83,15 @@ export default function OpponentStats({ matches, gradeId }: { matches: Match[]; 
                     </div>
                     <div>
                         <h3 className="mb-2 text-sm font-bold text-slate-700">直近の対戦（最大5試合）</h3>
+                        {selected.total === 0 && <p className="py-3 text-sm text-slate-600">選択した試合種別の対戦記録はありません。</p>}
                         <ul className="divide-y divide-slate-200">
                             {selected.recent.map(match => (
                                 <li key={match.matchId}>
                                     <Link href={`/grade/${encodeURIComponent(gradeId)}/match/${encodeURIComponent(match.matchId)}/view`}
                                         className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm">
-                                        <span className="text-slate-600">{match.matchDate || '日付未記録'}</span>
+                                        <span className="text-slate-600">
+                                            {match.matchDate || '日付未記録'} <span className="ml-1 text-xs text-slate-500">{match.matchType === 'tournament' ? '公式戦' : 'TM'}</span>
+                                        </span>
                                         <span className="font-bold text-slate-900">{hasRecordedScore(match) ? `${match.ourScore} − ${match.opponentScore}` : 'スコア不明'}　{resultLabels[match.result]}</span>
                                     </Link>
                                 </li>

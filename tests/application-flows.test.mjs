@@ -61,7 +61,7 @@ test('選手管理の登録・背番号更新・削除が同じ学年のAPIへ�
 test('設定の読込と編集・保存、および会場マスタ削除を維持する', async () => {
     const h = harness(null, undefined, {
         file: 'src/app/settings/page.tsx',
-        swr: () => ({ data: { settings: { teamName: '旧名', teamColor: '#00693E' }, masters: [{ name: '会場X', masterType: 'venue' }] }, mutate() {} }),
+        swr: () => ({ data: { settings: { teamName: '旧名', teamColor: '#00693E', opponentAliases: 'A = B' }, masters: [{ name: '会場X', masterType: 'venue' }] }, mutate() {} }),
     });
     const nameInput = collect(h.tree, node => node.type === 'input' && node.props.value === '旧名')[0];
     assert.ok(nameInput);
@@ -69,6 +69,7 @@ test('設定の読込と編集・保存、および会場マスタ削除を維�
     h.render();
     await h.submit();
     assert.equal(h.calls[0].body.teamName, '新名称');
+    assert.equal(Object.hasOwn(h.calls[0].body, 'opponentAliases'), false);
     const section = collect(h.tree, node => node.props?.type === 'venue' && typeof node.props?.onDelete === 'function')[0];
     await section.props.onDelete('会場X', 'venue');
     h.render();
@@ -146,4 +147,80 @@ test('成績画面の対戦相手別成績は選択変更で表示と直近対�
     assert.match(text(view.tree), /通算 1試合/);
     assert.ok(collect(view.tree, node => node.props?.href === '/grade/U12/match/b1/view').length);
     assert.equal(collect(view.tree, node => node.props?.href === '/grade/U12/match/a1/view').length, 0);
+});
+
+test('対戦相手別成績は公式戦・TM・全試合を切り替え、0件でも選択相手を保持する', async () => {
+    const records = [
+        { ...match, opponentName: 'A FC', matchId: 'a-tm', matchType: 'friendly', result: 'win', ourScore: 3, opponentScore: 0 },
+        { ...match, opponentName: 'A FC', matchId: 'a-official', matchType: 'tournament', result: 'loss', ourScore: 0, opponentScore: 2 },
+        { ...match, opponentName: 'B FC', matchId: 'b-tm', matchType: 'friendly', result: 'draw', ourScore: 1, opponentScore: 1 },
+        { ...match, opponentName: 'A FC', matchId: 'live', matchType: 'tournament', isLive: true },
+    ];
+    const h = harness(null, undefined, { file: 'src/components/OpponentStats.tsx', props: { matches: records, gradeId: 'U12' } });
+    assert.match(text(h.tree), /通算 2試合/);
+    await h.click('公式戦');
+    assert.match(text(h.tree), /通算 1試合/);
+    assert.match(text(h.tree), /得点 0.*失点 2/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/a-official/view')).length);
+    assert.equal(collect(h.tree, node => node.props?.href?.endsWith('/a-tm/view')).length, 0);
+    await h.click('TM');
+    assert.match(text(h.tree), /得点 3.*失点 0/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/a-tm/view')).length);
+    const select = collect(h.tree, node => node.type === 'select')[0];
+    select.props.onChange({ target: { value: 'bfc' } });
+    h.render();
+    await h.click('公式戦');
+    assert.match(text(h.tree), /通算 0試合/);
+    assert.match(text(h.tree), /勝率 —/);
+    assert.match(text(h.tree), /選択した試合種別の対戦記録はありません/);
+    assert.equal(collect(h.tree, node => node.type === 'select')[0].props.value, 'bfc');
+    await h.click('全試合');
+    assert.match(text(h.tree), /通算 1試合/);
+    assert.ok(collect(h.tree, node => node.props?.href?.endsWith('/b-tm/view')).length);
+});
+
+test('別名設定は専用画面から保存・読み戻し・解除でき、他の設定値を送信しない', async () => {
+    const props = { value: '', opponentNames: ['A', 'B'], available: true, readBack: async () => undefined };
+    const h = harness(null, undefined, { file: 'src/components/OpponentAliasEditor.tsx', props });
+    const inputs = collect(h.tree, node => node.type === 'input');
+    inputs[0].props.onChange({ target: { value: 'A' } });
+    inputs[1].props.onChange({ target: { value: 'B' } });
+    h.render();
+    await h.click('別名を追加');
+    assert.equal(collect(h.tree, node => node.type === 'textarea')[0].props.value, 'A = B');
+    props.readBack = async () => { props.value = 'A = B'; return props.value; };
+    h.render();
+    await h.click('別名設定を保存');
+    assert.deepEqual(h.calls[0].body, { opponentAliases: 'A = B' });
+    assert.match(text(h.tree), /別名設定を保存しました/);
+    collect(h.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'A = B\nC = B' } });
+    h.render();
+    assert.equal(h.button('別名設定を保存').props.disabled, true);
+    assert.match(text(h.tree), /複数の統合グループ/);
+    collect(h.tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: '' } });
+    props.readBack = async () => { props.value = ''; return ''; };
+    h.render();
+    await h.click('別名設定を保存');
+    assert.deepEqual(h.calls.at(-1).body, { opponentAliases: '' });
+});
+
+test('成績画面の別名設定が公式戦とTMの集計にも反映され元の試合リンクを保持する', async () => {
+    const records = [
+        { ...match, opponentName: 'A FC', matchId: 'a', matchType: 'friendly', result: 'win' },
+        { ...match, opponentName: 'Aクラブ', matchId: 'b', matchType: 'tournament', result: 'draw', ourScore: 1, opponentScore: 1 },
+        { ...match, opponentName: 'A FC B', matchId: 'c', matchType: 'friendly', result: 'loss' },
+    ];
+    const parent = harness(null, undefined, { file: 'src/app/grade/[gradeId]/stats/page.tsx', swr: url => url.includes('/api/settings') ? { data: { settings: { opponentAliases: 'A FC = Aクラブ' } } } : { data: { matches: records } } });
+    const props = collect(parent.tree, node => node.props?.matches === records && node.props?.gradeId === 'U12')[0].props;
+    const view = harness(null, undefined, { file: 'src/components/OpponentStats.tsx', props });
+    assert.match(text(view.tree), /通算 2試合/);
+    assert.match(text(view.tree), /統合している別名：Aクラブ/);
+    assert.equal(collect(view.tree, node => node.type === 'option').length, 2);
+    await view.click('公式戦');
+    assert.match(text(view.tree), /通算 1試合/);
+    assert.ok(collect(view.tree, node => node.props?.href?.endsWith('/b/view')).length);
+    await view.click('TM');
+    assert.match(text(view.tree), /通算 1試合/);
+    assert.ok(collect(view.tree, node => node.props?.href?.endsWith('/a/view')).length);
+    assert.equal(collect(view.tree, node => node.props?.href?.endsWith('/c/view')).length, 0);
 });
