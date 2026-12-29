@@ -2,6 +2,7 @@
 
 import { APP_VERSION } from '@/lib/version';
 import OpponentAliasEditor from '@/components/OpponentAliasEditor';
+import { loadOpponentHistoryNames } from '@/lib/opponent-alias-candidates';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -30,6 +31,10 @@ const fetcher = (url: string) => fetch(url).then(async (res) => {
 export default function SettingsPage() {
     const router = useRouter();
     const { data, mutate } = useSWR<SettingsResponse>('/api/settings?grade=U12', fetcher);
+
+    const { data: history, isLoading: historyLoading, error: historyError } = useSWR(
+        'opponent-alias-history', () => loadOpponentHistoryNames(), { revalidateOnFocus: false }
+    );
 
     const [loadedSettings, setLoadedSettings] = useState(data?.settings);
     const [formData, setFormData] = useState<Partial<GlobalSettings>>(data?.settings ?? {});
@@ -230,7 +235,9 @@ export default function SettingsPage() {
             </form>
             <OpponentAliasEditor
                 value={data?.settings?.opponentAliases ?? ''}
-                opponentNames={(data?.masters ?? []).filter(master => master.masterType === 'opponent').map(master => master.name)}
+                opponentNames={[...(data?.masters ?? []).filter(master => master.masterType === 'opponent').map(master => master.name), ...(history?.names ?? [])]}
+                historyLoading={historyLoading}
+                historyIncomplete={!!historyError || !!history?.failedGrades?.length}
                 available={!!data}
                 readBack={async () => {
                     const result = await mutate();

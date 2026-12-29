@@ -16,7 +16,7 @@ export const text = n => Array.isArray(n) ? n.map(text).join('') : typeof n === 
 // formDataのref同期だけ実行し、認証ロックなどの外部副作用は実行しない。
 export function harness(_ref, initialMatch, options = {}) {
     let state = [], cursor = 0, refValues = [], refCursor = 0, effects = [], timers = new Map(), nextTimer = 1, calls = [], confirms = 0, restored = false;
-    const fakeReact = { useState(init) { const i = cursor++; if (!(i in state))
+    const fakeReact = { useMemo(fn) { return fn(); }, useState(init) { const i = cursor++; if (!(i in state))
             state[i] = typeof init === 'function' ? init() : init; return [state[i], v => state[i] = typeof v === 'function' ? v(state[i]) : v]; }, useRef(init) { const i = refCursor++; if (!refValues[i])
             refValues[i] = { current: init }; return refValues[i]; }, useEffect(fn, deps) { if (deps?.length === 1 && typeof deps[0] === 'object') effects.push(fn);
         if (options.mountEffect && deps?.length === 0 && !restored) { restored = true; effects.push(fn); }
