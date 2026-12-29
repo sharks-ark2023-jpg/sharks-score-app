@@ -224,3 +224,40 @@ test('成績画面の別名設定が公式戦とTMの集計にも反映され元
     assert.ok(collect(view.tree, node => node.props?.href?.endsWith('/a/view')).length);
     assert.equal(collect(view.tree, node => node.props?.href?.endsWith('/c/view')).length, 0);
 });
+
+test('類似候補の複数選択・候補外追加・個別解除は保存前の編集であり既存設定を保持する', async () => {
+    const original = '既存チーム = 旧名称';
+    const props = { value: original, opponentNames: ['カンテラ', 'カンテラ十条', 'カンテラFC十条', 'その他'], available: true, readBack: async () => undefined };
+    const h = harness(null, undefined, { file: 'src/components/OpponentAliasEditor.tsx', props });
+    const select = (label, value) => {
+        collect(h.tree, node => node.props?.['aria-label'] === label)[0].props.onChange({ target: { value } });
+        h.render();
+    };
+    const draft = () => collect(h.tree, node => node.type === 'textarea')[0].props.value;
+    select('統合先チームを選択', 'カンテラ');
+    const boxes = collect(h.tree, node => node.type === 'input' && node.props.type === 'checkbox');
+    assert.equal(boxes.length, 2);
+    assert.ok(boxes.every(box => !box.props.checked));
+    boxes.forEach(box => box.props.onChange());
+    h.render();
+    await h.click('選択した2名称を統合内容に追加');
+    assert.match(draft(), /^既存チーム = 旧名称\nカンテラ = /);
+    assert.match(draft(), /カンテラ十条/);
+    assert.match(draft(), /カンテラFC十条/);
+    select('その他の名称を選択', 'その他');
+    await h.click('追加');
+    await h.click('選択した1名称を統合内容に追加');
+    assert.match(draft(), /その他/);
+    assert.equal(h.calls.length, 0);
+    collect(h.tree, node => node.props?.['aria-label'] === 'その他の統合を解除')[0].props.onClick();
+    h.render();
+    assert.doesNotMatch(draft(), /その他/);
+    assert.match(draft(), /既存チーム = 旧名称/);
+    assert.equal(h.calls.length, 0);
+    const expected = draft();
+    props.readBack = async () => { props.value = expected; return expected; };
+    h.render();
+    await h.click('別名設定を保存');
+    assert.deepEqual(h.calls[0].body, { opponentAliases: expected });
+    assert.match(text(h.tree), /別名設定を保存しました/);
+});

@@ -511,3 +511,27 @@ test('設定APIは不正な別名を保存せず、妥当な設定と解除の�
     for (const value of ['A = B', '']) assert.equal((await route.POST({ json: async () => ({ opponentAliases: value }) })).status, 200);
     assert.deepEqual(writes, [{ opponentAliases: 'A = B' }, { opponentAliases: '' }]);
 });
+
+test('類似チーム候補は表記差を除き近い名称だけを提示する', () => {
+    const { similarOpponentNames, uniqueOpponentNames } = load('src/lib/opponent-alias-candidates.ts');
+    const names = ['カンテラ', 'カンテラFC十条', 'カンテラ十条', 'アミーゴ', 'アミーゴFC', 'アミーゴ ＦＣ', 'FCレパード', 'FCレパードJr'];
+    assert.deepEqual(new Set(similarOpponentNames('カンテラ', names)), new Set(['カンテラFC十条', 'カンテラ十条']));
+    assert.deepEqual(similarOpponentNames('アミーゴ', names), ['アミーゴFC']);
+    assert.deepEqual(similarOpponentNames('FCレパード', names), ['FCレパードJr']);
+    assert.equal(uniqueOpponentNames(names).length, 7);
+});
+
+test('類似チーム候補は全学年の履歴を読み取り一部失敗でも取得済み名称を保持する', async () => {
+    const { loadOpponentHistoryNames } = load('src/lib/opponent-alias-candidates.ts');
+    const requests = [];
+    const result = await loadOpponentHistoryNames(async url => {
+        requests.push(url);
+        if (url === '/api/grades') return { ok: true, json: async () => [{ name: 'U12' }, { name: 'U10' }, { name: '低学年' }] };
+        if (url === '/api/matches?grade=U12') return { ok: true, json: async () => ({ matches: [{ opponentName: 'アミーゴ' }, { opponentName: 'アミーゴFC' }] }) };
+        if (url === '/api/matches?grade=U10') return { ok: true, json: async () => ({ matches: [{ opponentName: 'アミーゴ ＦＣ' }, { opponentName: '別チーム' }, {}] }) };
+        return { ok: false };
+    });
+    assert.deepEqual(new Set(result.names), new Set(['アミーゴ', 'アミーゴFC', '別チーム']));
+    assert.deepEqual(result.failedGrades, ['低学年']);
+    assert.deepEqual(requests, ['/api/grades', '/api/matches?grade=U12', '/api/matches?grade=U10', '/api/matches?grade=' + encodeURIComponent('低学年')]);
+});
